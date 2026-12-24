@@ -1,0 +1,245 @@
+// One whole game with the real tasks, played only over HTTP, as four phones and the host would.
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { createServer } from '../src/server.js';
+
+const tasks = JSON.parse(readFileSync(new URL('../content/tasks.json', import.meta.url), 'utf8'));
+const HOST_KEY = 'host-secret';
+const HOST = `host=${HOST_KEY}`;
+const NAMES = { A: 'Аня', B: 'Боря', C: 'Вика', D: 'Гена' };
+const WHO = Object.keys(NAMES);
+
+// Who gets each speed question, in the order of tasks.json ('-' = nobody). Points A B C D:
+const SPEED = {
+  0: 'ABCDABCD', //     2 2 2 2
+  1: 'AAAABBBCCCDD', // 4 3 3 2
+  3: 'ABCDABCDAB--', // 3 3 2 2
+  4: 'ABCDCD', //       1 1 2 2
+};
+// Round 3, by describer and cycle: who guesses, and the ratings the others give.
+const PICTURES = {
+  A: [{ guess: 'B', ratings: { B: 5, C: 4, D: 4 } }, //  4.33 -> 4
+    { guess: '-', ratings: { B: 2, C: 3 } }], //          2.5 -> 3, D never rates
+  B: [{ guess: 'C', ratings: { A: 5, C: 5, D: 4 } }, //  4.67 -> 5
+    { guess: 'A', ratings: { A: 3, C: 3, D: 3 } }], //    3
+  C: [{ guess: 'D', ratings: { A: 1, B: 2, D: 2 } }, //  1.67 -> 2
+    { guess: 'A', ratings: { A: 4, B: 4, D: 5 } }], //    4.33 -> 4
+  D: [null, //                                            picture fails, skipped: 3
+    { guess: 'B', ratings: { A: 1, B: 1, C: 2 } }], //    1.33 -> 1
+};
+// Describing: A 4+3, B 5+3, C 2+4, D 3+1. Guessing: A 2, B 2, C 1, D 1. Round 3: 9 10 7 5.
+// With the speed rounds (10 9 9 8): A and B tie on 19. B wins the tie-breaker, which adds nothing.
+const FINAL = { A: 19, B: 19, C: 16, D: 13 };
+
+async function post(url, role, body, cookie, status = 200) {
+  const res = await fetch(`${url}/act?role=${role}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(cookie && { cookie }) },
+    body: JSON.stringify(body),
+  });
+  assert.equal(res.status, status, `${role} ${JSON.stringify(body)}: ${await res.clone().text()}`);
+  return res.headers.get('set-cookie')?.split(';')[0];
+}
+
+// Keeps every view that a page is sent.
+async function record(url, role, cookie) {
+  const abort = new AbortController();
+  const res = await fetch(`${url}/events?role=${role}`, { headers: cookie ? { cookie } : {}, signal: abort.signal });
+  assert.equal(res.status, 200);
+  const views = [];
+  let arrived = () => {};
+  (async () => {
+    let buffer = '';
+    for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
+      const blocks = (buffer + chunk).split('\n\n');
+      buffer = blocks.pop();
+      for (const block of blocks) {
+        const data = block.startsWith('data: ') && JSON.parse(block.slice(6));
+        if (data) views.push(data);
+      }
+      arrived();
+    }
+  })().catch(() => {}); // aborted at the end
+  const until = async (match) => {
+    while (!views.some(match)) await new Promise((resolve) => { arrived = resolve; });
+    return views.findLast(match);
+  };
+  await until(() => true);
+  return { role, views, until, latest: () => views.at(-1), close: () => abort.abort() };
+}
+
+// What the task on show may contain.
+function publicTask(v) {
+  if (v.phase === 'tie' || v.phase === 'tieAnswer') return { emojis: tasks.tie.emojis };
+  if (['guess', 'rate', 'rated'].includes(v.phase)) return { picture: v.task.picture };
+  if (v.phase !== 'question' && v.phase !== 'answer') return null;
+  if (v.round === 0) return { emojis: tasks.emoji[v.item].emojis };
+  if (v.round === 1) return { picture: v.task.picture };
+  if (v.round === 3) return { text: tasks.descriptions[v.item].text };
+  return { statements: tasks.truth[v.item].statements };
+}
+
+const SECRETS = [
+  ...[...tasks.emoji, ...tasks.humans].flatMap((t) => [t.answer, t.hint]),
+  ...tasks.descriptions.map((t) => t.answer),
+  ...tasks.truth.flatMap((t) => [t.note, ...t.sources]),
+  ...tasks.humans.map((t) => t.file),
+  ...tasks.characters.map((c) => c.name),
+  tasks.tie.answer,
+  '"invented"',
+];
+
+const hintsPressed = ['0:1', '1:0']; // round:item
+
+// The task is compared whole (a statement may well contain an answer word); everything else is searched.
+function assertNoLeak(v, hostViews, playerId) {
+  const where = `${v.role} at step ${v.step}: ${v.phase}, round ${v.round}, item ${v.item}`;
+  assert.deepEqual(v.task, publicTask(v), where);
+  if (v.task?.picture) assert.match(v.task.picture, /^[0-9a-z]+$/, where);
+  const host = hostViews.find((h) => h.step === v.step);
+  const allowed = [];
+  if (v.phase === 'answer') {
+    if (v.round === 4) allowed.push(tasks.truth[v.item].note, '"invented"');
+    else allowed.push(tasks[{ 0: 'emoji', 1: 'humans', 3: 'descriptions' }[v.round]][v.item].answer);
+  }
+  if (v.phase === 'tieAnswer') allowed.push(tasks.tie.answer);
+  if (v.phase === 'rate' || v.phase === 'rated') allowed.push(host.answer);
+  if (['question', 'answer'].includes(v.phase) && hintsPressed.includes(`${v.round}:${v.item}`)) {
+    allowed.push(tasks[v.round ? 'humans' : 'emoji'][v.item].hint);
+  }
+  if (v.phase === 'write' && playerId) allowed.push(host.entries.find((e) => e.playerId === playerId).character);
+  let json = JSON.stringify({ ...v, task: null });
+  for (const text of allowed) json = json.replaceAll(JSON.stringify(text).slice(1, -1), '');
+  for (const secret of SECRETS) {
+    assert.ok(!json.includes(JSON.stringify(secret).slice(1, -1)), `${secret} leaked to ${where}`);
+  }
+  // A description stays private until its picture is revealed.
+  if (v.phase !== 'write' && v.phase !== 'rate' && v.phase !== 'rated') assert.ok(!json.includes('описание-'), where);
+}
+
+test('a whole game: every round, a wrong answer, a skipped picture, a tie and one winner', { timeout: 60_000 }, async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'quiz-full-'));
+  const server = await createServer({
+    tasks, dataDir, hostKey: HOST_KEY, publicUrl: 'http://192.0.2.1:3000/',
+    drawPicture: async (text) => {
+      if (text === 'описание-D-0') throw new Error('refused');
+      return { data: Buffer.from('fake-png'), mimeType: 'image/png' };
+    },
+  });
+  const streams = [];
+  t.after(async () => {
+    for (const stream of streams) stream.close();
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dataDir, { recursive: true, force: true });
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const open = async (role, cookie) => {
+    const stream = await record(url, role, cookie);
+    streams.push(stream);
+    return stream;
+  };
+
+  const host = await open('host', HOST);
+  const screen = await open('screen');
+  const newcomer = await open('phone');
+  const cookie = {};
+  const phone = {};
+  const id = {};
+  for (const who of WHO) {
+    cookie[who] = await post(url, 'phone', { type: 'join', name: NAMES[who] });
+    phone[who] = await open('phone', cookie[who]);
+    id[who] = phone[who].latest().me.id;
+  }
+  const letter = (playerId) => WHO.find((who) => id[who] === playerId);
+
+  // A fresh connection gives the current state: the long-lived streams may still be catching up.
+  const fresh = async (match = () => true) => {
+    const stream = await record(url, 'host', HOST);
+    const found = await stream.until(match);
+    stream.close();
+    return found;
+  };
+  let view = await fresh();
+  const hostDoes = async (type, fields = {}) => {
+    await post(url, 'host', { type, step: view.step, ...fields }, HOST);
+    view = await fresh();
+  };
+  const phoneDoes = (who, body, status) => post(url, 'phone', { step: view.step, ...body }, cookie[who], status);
+  const answers = async (who) => {
+    await phoneDoes(who, { type: 'buzz' });
+    await hostDoes('correct', { playerId: id[who] });
+  };
+
+  let pictures = 0;
+  let wrongAnswers = 0;
+  await hostDoes('start');
+  while (view.phase !== 'final') {
+    const { phase, round, item } = view;
+    if (phase === 'question') {
+      if (hintsPressed.includes(`${round}:${item}`)) await hostDoes('hint');
+      if (round === 0 && item === 0) {
+        await phoneDoes('B', { type: 'buzz' });
+        await hostDoes('wrong', { playerId: id.B });
+        await phoneDoes('B', { type: 'buzz' }, 409);
+        wrongAnswers += 1;
+      }
+      const who = SPEED[round][item];
+      if (who === '-') await hostDoes('reveal');
+      else await answers(who);
+    } else if (phase === 'write') {
+      const { cycle } = view;
+      for (const who of WHO) await phoneDoes(who, { type: 'describe', text: `описание-${who}-${cycle}`, final: true });
+      view = await fresh((v) => v.phase === 'draw' && v.cycle === cycle && v.entries.every((e) => e.status !== 'pending'));
+      for (const entry of view.entries.filter((e) => e.status === 'failed')) {
+        assert.equal(letter(entry.playerId), 'D');
+        await hostDoes('skipPicture', { playerId: entry.playerId });
+      }
+      await hostDoes('next');
+    } else if (phase === 'guess') {
+      const author = letter(view.entries.find((e) => e.character === view.answer).playerId);
+      const { guess, ratings } = PICTURES[author][view.cycle];
+      pictures += 1;
+      await phoneDoes(author, { type: 'buzz' }, 409);
+      if (guess === '-') await hostDoes('reveal');
+      else await answers(guess);
+      for (const [who, value] of Object.entries(ratings)) await phoneDoes(who, { type: 'rate', value });
+      view = await fresh();
+      if (Object.keys(ratings).length < 3) await hostDoes('closeRating');
+      view = await fresh();
+      assert.equal(view.phase, 'rated');
+    } else if (phase === 'tie') {
+      assert.deepEqual(view.eligible.map(letter), ['A', 'B']);
+      await phoneDoes('C', { type: 'buzz' }, 409);
+      await answers('B');
+    } else {
+      await hostDoes('next');
+    }
+  }
+
+  for (const stream of [host, screen, newcomer, ...Object.values(phone)]) {
+    await stream.until((v) => v.phase === 'final');
+  }
+  assert.deepEqual(Object.fromEntries(view.players.map((p) => [letter(p.id), p.score])), FINAL);
+  assert.deepEqual(view.winners, [id.B]);
+  assert.deepEqual(screen.latest().winners, [id.B]);
+  assert.deepEqual(WHO.map((who) => phone[who].latest().me.place), [2, 1, 3, 4]);
+  assert.equal(pictures, 7); // eight described, one skipped
+  assert.equal(wrongAnswers, 1);
+  assert.deepEqual(log.mock.calls.map((c) => c.arguments.join(' ')), ['Picture failed: refused']);
+
+  const pages = [[screen], [newcomer], ...WHO.map((who) => [phone[who], id[who]])];
+  for (const [stream, playerId] of pages) {
+    const steps = [...new Set(stream.views.map((v) => v.step))];
+    assert.deepEqual(steps, steps.map((_, i) => steps[0] + i), `${stream.role} missed an update`);
+    assert.equal(steps.at(-1), view.step);
+    for (const v of stream.views) assertNoLeak(v, host.views, playerId);
+  }
+});
