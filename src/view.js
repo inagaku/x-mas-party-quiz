@@ -122,6 +122,7 @@ export function viewFor(s, who, ctx) {
     winners: s.phase === 'final' ? winners(s) : null,
     solvedBy: REVEALED.includes(s.phase) ? s.q.solvedBy : null,
     finished: finished(s),
+    drawing: s.phase === 'draw' ? s.r3.entries.some((e) => e.status === 'pending') : null,
     reveal: reveal(s, ctx),
     task,
     answer: isHost || REVEALED.includes(s.phase) ? answer : null,

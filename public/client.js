@@ -1,0 +1,84 @@
+// Live connection, actions and the countdown, shared by the screen, phone and host pages.
+import { seconds } from './render.js';
+
+const LOST_AFTER_MS = 3000;
+const NO_LINK = 'Нет связи с игрой';
+
+let role;
+let onView;
+let source;
+let retry;
+let lost;
+let deadline = null;
+let banner;
+
+const found = () => {
+  clearTimeout(lost);
+  lost = undefined;
+  banner.hidden = true;
+};
+const missing = () => {
+  lost ??= setTimeout(() => { banner.hidden = false; }, LOST_AFTER_MS);
+};
+
+// Also used by phones after join or claim: the stream reads their cookie only when it opens.
+export function reconnect() {
+  clearTimeout(retry);
+  source?.close();
+  missing();
+  source = new EventSource(`/events?role=${role}`);
+  source.onopen = found;
+  source.onmessage = (event) => {
+    found();
+    const view = JSON.parse(event.data);
+    deadline = view.msLeft === null ? null : performance.now() + view.msLeft;
+    onView(view);
+    tick();
+  };
+  source.onerror = () => {
+    missing();
+    // EventSource retries dropped connections itself, but gives up on an HTTP error.
+    if (source.readyState === EventSource.CLOSED) retry = setTimeout(reconnect, 1000);
+  };
+}
+
+// Counts down between updates, touching only the marked elements.
+function tick() {
+  if (deadline === null) return;
+  const left = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+  for (const el of document.querySelectorAll('[data-countdown]')) el.textContent = left;
+  for (const el of document.querySelectorAll('[data-seconds]')) el.textContent = seconds(left);
+}
+
+export function connect(who, callback) {
+  role = who;
+  onView = callback;
+  banner = document.body.appendChild(document.createElement('div'));
+  banner.className = 'offline';
+  banner.setAttribute('role', 'alert');
+  banner.textContent = NO_LINK;
+  banner.hidden = true;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) reconnect(); });
+  window.addEventListener('pageshow', reconnect);
+  setInterval(tick, 200);
+  reconnect();
+}
+
+// Replaces the content only when it changed, so animations do not restart on every update.
+export function paint(element, html) {
+  if (element.painted === html) return;
+  element.innerHTML = html;
+  element.painted = html;
+}
+
+export async function act(action) {
+  try {
+    const response = await fetch(`/act?role=${role}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action),
+    });
+    const { message } = await response.json();
+    return { ok: response.ok, message };
+  } catch {
+    return { ok: false, message: NO_LINK };
+  }
+}

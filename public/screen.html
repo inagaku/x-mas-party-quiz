@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Новогодняя викторина</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/public/style.css">
+</head>
+<body class="screen">
+<main class="scr"><div id="scenery"></div><div id="view"></div></main>
+<script type="module">
+import { connect, paint } from '/public/client.js';
+import { scenery, screenHtml } from '/public/render.js';
+
+document.getElementById('scenery').innerHTML = scenery;
+const view = document.getElementById('view');
+connect('screen', (data) => paint(view, screenHtml(data)));
+</script>
+</body>
+</html>

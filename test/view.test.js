@@ -238,3 +238,12 @@ test('places in the final, with a tie-break', () => {
   const shared = { ...tied, tieWinner: null };
   assert.deepEqual(shared.players.map((p) => phone(shared, p.id).me.place), [1, 1, 3]);
 });
+
+test('drawing is true only while a picture is pending', () => {
+  let s = at('write');
+  assert.equal(screen(s).drawing, null);
+  s = play(s, ...s.players.map((p) => ({ type: 'describe', playerId: p.id, text: 'т', final: true })));
+  assert.equal(screen(s).drawing, true);
+  for (const { playerId } of s.r3.entries) s = play(s, { type: 'pictureFailed', playerId });
+  assert.equal(screen(s).drawing, false);
+});
