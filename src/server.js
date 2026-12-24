@@ -100,6 +100,8 @@ export async function createServer({
     try {
       const saved = JSON.parse(text);
       checkSave(saved, context());
+      // A stop during writing must not use up the writing time.
+      if (saved.phase === 'write') saved.r3.deadline = Date.now() + writeMs;
       return saved;
     } catch (error) {
       const broken = path.join(dataDir, 'game.broken.json');

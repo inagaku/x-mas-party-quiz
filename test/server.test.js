@@ -312,13 +312,20 @@ test('restart while drawing requests pending pictures again', async () => {
   assert.equal(calls, 2);
 });
 
-test('writing ends on time, also after a restart', async () => {
-  const app = await start({ writeMs: 300 });
-  await toWriting(app);
+test('a restart during writing gives the full time again and keeps drafts', async () => {
+  const app = await start({ writeMs: 600 });
+  const phones = await toWriting(app);
+  const { step } = await view(app, 'screen');
+  assert.equal((await act(app, 'phone', { type: 'describe', step, text: 'черновик', final: false }, { cookie: phones[0] })).status, 200);
   await stop(app);
-  const again = await start({ dataDir: app.dataDir, writeMs: 300 });
+  await new Promise((resolve) => setTimeout(resolve, 700)); // longer than the whole writing time
+  const again = await start({ dataDir: app.dataDir, writeMs: 600 });
   const screen = await events(again, 'screen');
-  await screen.next((v) => v.phase === 'draw');
+  const first = await screen.next(() => true);
+  assert.equal(first.phase, 'write');
+  assert.ok(first.msLeft > 400, `msLeft ${first.msLeft}`);
+  assert.equal((await view(again, 'phone', phones[0])).me.text, 'черновик');
+  await screen.next((v) => v.phase === 'draw'); // and it still ends on time
   screen.close();
 });
 

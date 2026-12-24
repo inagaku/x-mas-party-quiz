@@ -97,11 +97,18 @@ const SECRETS = [
 const hintsPressed = ['0:1', '1:0']; // round:item
 
 // The task is compared whole (a statement may well contain an answer word); everything else is searched.
-function assertNoLeak(v, hostViews, playerId) {
+function assertNoLeak(v, hostViews, playerId, letter) {
   const where = `${v.role} at step ${v.step}: ${v.phase}, round ${v.round}, item ${v.item}`;
   assert.deepEqual(v.task, publicTask(v), where);
   if (v.task?.picture) assert.match(v.task.picture, /^[0-9a-z]+$/, where);
   const host = hostViews.find((h) => h.step === v.step);
+  // While writing, a phone holds its own character and draft only.
+  if (v.phase === 'write') {
+    for (const other of host.entries.filter((e) => e.playerId !== playerId)) {
+      assert.ok(!JSON.stringify(v).includes(other.character), `${other.character} leaked to ${where}`);
+    }
+    for (const [, author] of JSON.stringify(v).matchAll(/черновик-(.)/g)) assert.equal(author, letter, where);
+  }
   const allowed = [];
   if (v.phase === 'answer') {
     if (v.round === 4) allowed.push(tasks.truth[v.item].note, '"invented"');
@@ -119,7 +126,7 @@ function assertNoLeak(v, hostViews, playerId) {
     assert.ok(!json.includes(JSON.stringify(secret).slice(1, -1)), `${secret} leaked to ${where}`);
   }
   // A description stays private until its picture is revealed.
-  if (v.phase !== 'write' && v.phase !== 'rate' && v.phase !== 'rated') assert.ok(!json.includes('описание-'), where);
+  if (v.phase !== 'write' && v.phase !== 'rate' && v.phase !== 'rated') assert.ok(!json.includes('описание-') && !json.includes('черновик-'), where);
 }
 
 test('a whole game: every round, a wrong answer, a skipped picture, a tie and one winner', { timeout: 60_000 }, async (t) => {
@@ -184,7 +191,18 @@ test('a whole game: every round, a wrong answer, a skipped picture, a tie and on
   while (view.phase !== 'final') {
     const { phase, round, item } = view;
     if (phase === 'question') {
-      if (hintsPressed.includes(`${round}:${item}`)) await hostDoes('hint');
+      if (hintsPressed.includes(`${round}:${item}`)) {
+        // Nobody but the host has the hint before it is shown, and everybody has it after.
+        const others = [screen, newcomer, ...Object.values(phone)];
+        for (const stream of others) {
+          await stream.until((v) => v.step === view.step);
+          for (const v of stream.views.filter((o) => o.round === round && o.item === item)) assert.equal(v.hint, null);
+        }
+        const { hint } = view;
+        assert.ok(hint);
+        await hostDoes('hint');
+        for (const stream of others) await stream.until((v) => v.step === view.step && v.hint === hint);
+      }
       if (round === 0 && item === 0) {
         await phoneDoes('B', { type: 'buzz' });
         await hostDoes('wrong', { playerId: id.B });
@@ -196,6 +214,8 @@ test('a whole game: every round, a wrong answer, a skipped picture, a tie and on
       else await answers(who);
     } else if (phase === 'write') {
       const { cycle } = view;
+      // Drafts first, so that there is something to leak while the others still write.
+      for (const who of WHO) await phoneDoes(who, { type: 'describe', text: `черновик-${who}`, final: false });
       for (const who of WHO) await phoneDoes(who, { type: 'describe', text: `описание-${who}-${cycle}`, final: true });
       view = await fresh((v) => v.phase === 'draw' && v.cycle === cycle && v.entries.every((e) => e.status !== 'pending'));
       for (const entry of view.entries.filter((e) => e.status === 'failed')) {
@@ -235,11 +255,12 @@ test('a whole game: every round, a wrong answer, a skipped picture, a tie and on
   assert.equal(wrongAnswers, 1);
   assert.deepEqual(log.mock.calls.map((c) => c.arguments.join(' ')), ['Picture failed: refused']);
 
+  assert.ok(phone.A.views.some((v) => v.me?.text === 'черновик-A'));
   const pages = [[screen], [newcomer], ...WHO.map((who) => [phone[who], id[who]])];
   for (const [stream, playerId] of pages) {
     const steps = [...new Set(stream.views.map((v) => v.step))];
     assert.deepEqual(steps, steps.map((_, i) => steps[0] + i), `${stream.role} missed an update`);
     assert.equal(steps.at(-1), view.step);
-    for (const v of stream.views) assertNoLeak(v, host.views, playerId);
+    for (const v of stream.views) assertNoLeak(v, host.views, playerId, playerId && letter(playerId));
   }
 });

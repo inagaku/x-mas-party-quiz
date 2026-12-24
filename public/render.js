@@ -43,7 +43,7 @@ const verdict = (v, plus = ', +1') => (v.solvedBy
   : '<div class="tag">Никто не угадал</div>');
 const stack = (cls, ...parts) => `<div class="stack ${cls}">${parts.join('')}</div>`;
 const answerLine = (text) => `<p class="answer">${esc(text)}</p>`;
-const stamp = (id, cls) => `<div class="stamp ${cls}"><img src="/pic/${esc(id)}" alt="Картинка"></div>`;
+const stamp = (id, cls) => `<div class="stamp ${cls}"><img src="/pic/${esc(id)}" alt="Картинка" decoding="sync"></div>`;
 const counter = (v, word) => `Раунд ${v.round + 1}. ${word} ${v.item + 1} из ${v.itemCount}`;
 const cycle = (v) => `Раунд 3. Круг ${v.cycle + 1} из 2`;
 
@@ -197,14 +197,14 @@ function rated(v) {
 }
 
 const PHONE = {
-  lobby: (v) => `${header(v.me)}${bigTitle('Ты в игре!')}${foot('Ждём остальных. Смотри на большой экран')}`,
+  lobby: (v) => `${header(v.me)}${bigTitle('Ты в игре!')}<p class="ph-note">Отключи автоблокировку экрана, чтобы телефон не заснул</p>${foot('Ждём остальных. Смотри на большой экран')}`,
   question: buzzScreen,
   guess: buzzScreen,
   tie: buzzScreen,
   answer: phoneAnswer,
   tieAnswer: phoneAnswer,
   write: writing,
-  draw: (v) => `${header(v.me)}${bigTitle('ИИ рисует…')}${foot('Смотри на большой экран')}`,
+  draw: (v) => `${header(v.me)}${bigTitle(v.drawing ? 'ИИ рисует…' : 'Картинки готовы!')}${foot('Смотри на большой экран')}`,
   rate: rating,
   rated,
   break: (v) => `${header(v.me)}${bigTitle('Антракт!')}${foot('Не закрывай страницу')}`,

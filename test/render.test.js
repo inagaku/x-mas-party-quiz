@@ -70,6 +70,10 @@ test('round 5 marks the invented statement and shows the note', () => {
 test('drawing and ready pictures', () => {
   assert.ok(html('draw').includes('ИИ рисует…'));
   assert.ok(html('draw', { drawing: false }).includes('Картинки готовы!'));
+  assert.ok(phone('draw', {}, { drawing: true }).includes('ИИ рисует…'));
+  assert.ok(phone('draw', {}, { drawing: false }).includes('Картинки готовы!'));
+  assert.match(html('guess'), /<img [^>]*decoding="sync"/);
+  assert.match(phone('lobby'), /Отключи автоблокировку экрана, чтобы телефон не заснул/);
 });
 
 test('the writing countdown is marked for the browser to run', () => {

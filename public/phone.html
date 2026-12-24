@@ -45,7 +45,8 @@ connect('phone', (view) => {
   clearTimeout(endTimer);
   if (view.phase === 'write' && view.me && !view.me.submitted) {
     deadline = performance.now() + view.msLeft;
-    endTimer = setTimeout(() => describe(false), view.msLeft);
+    // Early: at msLeft the server has already closed writing.
+    endTimer = setTimeout(() => describe(false), Math.max(0, view.msLeft - 500));
   }
 });
 
