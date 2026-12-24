@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { connect } from '../public/client.js';
+import { act, connect, sendText } from '../public/client.js';
 
 test('client reconnects after 25 silent seconds and on offline and online', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
@@ -44,4 +44,36 @@ test('client reconnects after 25 silent seconds and on offline and online', (t) 
   assert.equal(streams.length, 4);
   streams[3].onopen();
   assert.equal(banner.hidden, true);
+});
+
+test('a queued draft carries the text as it is when it is sent', async (t) => {
+  const sent = [];
+  let release;
+  t.mock.method(globalThis, 'fetch', (_url, options) => {
+    sent.push(JSON.parse(options.body));
+    return new Promise((resolve) => { release = () => resolve({ ok: true, json: async () => ({}) }); });
+  });
+  const tickOver = () => new Promise((resolve) => setImmediate(resolve));
+  const box = { value: 'раз', dataset: { step: '7' } };
+  sendText(box, false);
+  await tickOver();
+  box.value = 'раз два';
+  const last = sendText(box, false);
+  box.value = 'раз два три';
+  release();
+  await tickOver();
+  release();
+  await last;
+  assert.deepEqual(sent.map((a) => [a.text, a.step]), [['раз', 7], ['раз два три', 7]]);
+});
+
+test('a request that hangs counts as a lost connection', async (t) => {
+  t.mock.method(AbortSignal, 'timeout', (ms) => {
+    assert.equal(ms, 5000);
+    return AbortSignal.abort();
+  });
+  t.mock.method(globalThis, 'fetch', (_url, { signal }) => (signal?.aborted
+    ? Promise.reject(signal.reason)
+    : Promise.resolve({ ok: true, json: async () => ({}) })));
+  assert.deepEqual(await act({ type: 'buzz' }), { ok: false, message: 'Нет связи с игрой' });
 });

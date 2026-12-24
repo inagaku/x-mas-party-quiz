@@ -275,20 +275,34 @@ function hostBody(v) {
   return out.join('') + entryList(v);
 }
 
-// A bar fixed to the bottom. Correct, Wrong and Next each keep their own place, so a double
-// click on one never lands on another.
+// A bar fixed to the bottom, two rows of three. Each button has its own column, so none ever
+// appears where a different one was.
 function actionBar(v) {
   const { step } = v;
   const buzzing = ['question', 'guess', 'tie'].includes(v.phase);
-  const extra = [];
-  if (v.phase === 'question' && v.round < 2) extra.push(button('hint', v.hintShown ? 'Hint shown' : 'Show hint', { step, disabled: v.hintShown }));
-  if (buzzing) extra.push(button('reveal', 'Show answer', { step }));
-  if (v.phase === 'rate') extra.push(button('closeRating', 'Close rating', { step }));
-  const judge = (type, label, cls) => (buzzing && v.buzzedBy ? button(type, label, { step, player: v.buzzedBy, cls }) : '<span></span>');
-  let main = '<span></span>';
+  const gap = '<span></span>';
+  const hint = v.phase === 'question' && v.round < 2
+    ? button('hint', v.hintShown ? 'Hint shown' : 'Show hint', { step, disabled: v.hintShown }) : gap;
+  const show = buzzing ? button('reveal', 'Show answer', { step }) : gap;
+  const close = v.phase === 'rate' ? button('closeRating', 'Close rating', { step }) : gap;
+  const judge = (type, label, cls) => (buzzing && v.buzzedBy ? button(type, label, { step, player: v.buzzedBy, cls }) : gap);
+  let main = gap;
   if (v.phase === 'lobby') main = button('start', `Start (${v.players.length} of 4 joined)`, { cls: 'next', disabled: v.players.length < 2 });
   else if (v.next) main = button('next', esc(v.next), { step, cls: 'next' });
-  return `<div class="bar"><p class="msg" role="alert"></p><div class="btns">${extra.join('')}</div><div class="main">${judge('correct', 'Correct, +1', 'yes')}${judge('wrong', 'Wrong', 'no')}${main}</div></div>`;
+  return `<div class="bar"><p class="msg" role="alert"></p><div class="minor">${hint}${show}${close}</div><div class="main">${judge('correct', 'Correct, +1', 'yes')}${judge('wrong', 'Wrong', 'no')}${main}</div></div>`;
+}
+
+// The server pushes the new view before it answers, so a second click can land on a button that
+// has only just appeared. Taps wait until the bar has been still for a moment.
+export function barGuard(ms = 600) {
+  let shown;
+  let since = 0;
+  return {
+    see(key, now) {
+      if (key !== shown) [shown, since] = [key, now];
+    },
+    ready: (now) => now - since >= ms,
+  };
 }
 
 function scores(v) {

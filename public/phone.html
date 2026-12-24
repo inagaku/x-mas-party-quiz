@@ -16,7 +16,7 @@
 </main>
 <p id="status" class="sr-only" aria-live="polite"></p>
 <script type="module">
-import { act, connect, paint, reconnect } from '/public/client.js';
+import { act, connect, paint, reconnect, sendText } from '/public/client.js';
 import { phoneHtml } from '/public/render.js';
 
 const page = document.getElementById('play');
@@ -25,16 +25,12 @@ const status = document.getElementById('status');
 let draftTimer;
 let endTimer;
 let deadline = 0;
-let drafts = Promise.resolve();
 
-// The text box as it is now. Sent one at a time, so an older draft never overwrites a newer one.
-function describe(final) {
+// Sends the text box, if it is still on the page. A refused draft is not worth a message.
+const describe = (final) => {
   const box = page.querySelector('textarea');
-  if (!box) return drafts;
-  const action = { type: 'describe', step: Number(box.dataset.step), text: box.value, final };
-  drafts = drafts.then(() => act(action)); // a refused draft is not worth a message
-  return drafts;
-}
+  return box && sendText(box, final);
+};
 
 connect('phone', (view) => {
   const html = phoneHtml(view);

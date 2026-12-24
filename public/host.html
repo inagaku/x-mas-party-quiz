@@ -11,9 +11,10 @@
 <main id="host"></main>
 <script type="module">
 import { act, connect, paint } from '/public/client.js';
-import { hostHtml } from '/public/render.js';
+import { barGuard, hostHtml } from '/public/render.js';
 
 const page = document.getElementById('host');
+const guard = barGuard();
 let opened = null; // when the question on show opened, on this browser's clock
 
 function elapsed() {
@@ -25,12 +26,15 @@ setInterval(elapsed, 250);
 connect('host', (view) => {
   opened = view.elapsedMs === null ? null : performance.now() - view.elapsedMs;
   paint(page, hostHtml(view));
+  const buttons = [...page.querySelectorAll('.bar button')].map(({ dataset }) => [dataset.act, dataset.step, dataset.player]);
+  guard.see(JSON.stringify(buttons), performance.now());
   elapsed();
 });
 
 page.addEventListener('click', async (event) => {
   const button = event.target.closest('button[data-act]');
   if (!button || button.disabled) return;
+  if (button.closest('.bar') && !guard.ready(performance.now())) return;
   const { act: type, step, player, delta, confirm: question } = button.dataset;
   if (question && !window.confirm(question)) return;
   const msg = page.querySelector('.msg');

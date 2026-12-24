@@ -3,6 +3,7 @@ import { seconds } from './render.js';
 
 const LOST_AFTER_MS = 3000;
 const SILENT_AFTER_MS = 25000; // the server pings every 10 seconds
+const REQUEST_LIMIT_MS = 5000;
 const NO_LINK = 'Нет связи с игрой';
 
 let role;
@@ -84,10 +85,21 @@ export async function act(action) {
   try {
     const response = await fetch(`/act?role=${role}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action),
+      signal: AbortSignal.timeout(REQUEST_LIMIT_MS), // a hung request would hold up later drafts
     });
     const { message } = await response.json();
     return { ok: response.ok, message };
   } catch {
     return { ok: false, message: NO_LINK };
   }
+}
+
+let drafts = Promise.resolve();
+
+// One at a time, so an older draft never overwrites a newer one. The text is read when the
+// request leaves; the box keeps it even after the page has moved on.
+export function sendText(box, final) {
+  const step = Number(box.dataset.step);
+  drafts = drafts.then(() => act({ type: 'describe', step, text: box.value, final }));
+  return drafts;
 }

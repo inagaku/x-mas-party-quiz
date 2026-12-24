@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { esc, hostHtml, phoneHtml, points, screenHtml, seconds } from '../public/render.js';
+import { barGuard, esc, hostHtml, phoneHtml, points, screenHtml, seconds } from '../public/render.js';
 
 const NAME = '<b>&"';
 const players = [{ id: 'a', name: NAME, score: 7 }, { id: 'b', name: 'Миша', score: 7 }];
@@ -241,4 +241,33 @@ test('host: every description is visible in Round 3', () => {
   assert.ok(host('guess', { entries: ENTRIES, answer: 'Шрек' }).includes('Described by Миша'));
   assert.ok(host('rate', { entries: ENTRIES, finished: ['b'] }).includes('Rated: Миша'));
   assert.ok(has(host('rate', { entries: ENTRIES }), 'closeRating'));
+});
+
+// The buttons of one bar row, by column; an empty column is null.
+const barRow = (out, cls) => out.match(new RegExp(`<div class="${cls}">(.*?)</div>`))[1]
+  .match(/<span><\/span>|<button[^>]*>/g).map((tag) => tag.match(/data-act="(\w+)"/)?.[1] ?? null);
+
+test('host: every bar button has its own column in two fixed rows', () => {
+  const allowed = { minor: [['hint'], ['reveal'], ['closeRating']], main: [['correct'], ['wrong'], ['next', 'start']] };
+  const states = Object.keys(SAMPLES).flatMap((phase) => [
+    host(phase), host(phase, { buzzedBy: 'b' }), host(phase, { next: 'Break', round: 0 }),
+  ]);
+  for (const out of states) {
+    for (const [cls, columns] of Object.entries(allowed)) {
+      const row = barRow(out, cls);
+      assert.equal(row.length, 3);
+      row.forEach((type, i) => assert.ok(type === null || columns[i].includes(type), `${type} in ${cls} ${i}`));
+    }
+  }
+});
+
+test('host: taps are ignored for 600 ms after the bar changes', () => {
+  const guard = barGuard();
+  guard.see('next:1', 1000);
+  assert.equal(guard.ready(1599), false);
+  assert.equal(guard.ready(1600), true);
+  guard.see('next:1', 5000); // the same buttons again
+  assert.equal(guard.ready(5000), true);
+  guard.see('next:2', 6000);
+  assert.equal(guard.ready(6100), false);
 });
