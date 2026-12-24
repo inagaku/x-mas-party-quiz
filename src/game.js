@@ -11,7 +11,25 @@ const fail = (message) => {
 // Task list behind each speed round; round 2 has none.
 const SPEED_ROUNDS = ['emoji', 'humans', null, 'descriptions', 'truth'];
 const HINT_ROUNDS = [0, 1];
-const STEPPED = ['buzz', 'correct', 'wrong', 'hint', 'reveal', 'next'];
+const CYCLES = 2;
+const WRITE_MS = 30000;
+const TEXT_LIMIT = 500;
+const FALLBACK_POINTS = 3; // skipped picture, or nobody rated
+const STEPPED = [
+  'buzz', 'correct', 'wrong', 'hint', 'reveal', 'next',
+  'describe', 'rate', 'closeRating', 'timeUp', 'pictureReady', 'pictureFailed',
+];
+
+// The host page is English; these refusals can reach both the host and players.
+const HOST_ACTIONS = [
+  'start', 'correct', 'wrong', 'hint', 'reveal', 'next', 'closeRating',
+  'retryPicture', 'skipPicture', 'adjust', 'freeSeat', 'newGame',
+];
+const FOR_HOST = {
+  'Этот вопрос уже закрыт': 'This question is already closed',
+  'Сейчас это сделать нельзя': 'This cannot be done now',
+  'Игрок не найден': 'Player not found',
+};
 
 const randomId = (ctx) => Math.floor(ctx.random() * 36 ** 8).toString(36);
 
@@ -32,10 +50,21 @@ export function createGame(ctx) {
 
 export function dispatch(state, action, ctx) {
   if (!Object.hasOwn(ACTIONS, action.type)) fail('Неизвестное действие');
-  if (STEPPED.includes(action.type) && action.step !== state.step) fail('Этот вопрос уже закрыт');
-  const s = structuredClone(state);
-  ACTIONS[action.type](s, action, ctx);
-  return s;
+  try {
+    if (STEPPED.includes(action.type) && action.step !== state.step) fail('Этот вопрос уже закрыт');
+    const s = structuredClone(state);
+    ACTIONS[action.type](s, action, ctx);
+    return s;
+  } catch (error) {
+    if (HOST_ACTIONS.includes(action.type)) error.message = FOR_HOST[error.message] ?? error.message;
+    throw error;
+  }
+}
+
+export function winners({ players, tieWinner }) {
+  const best = Math.max(...players.map((p) => p.score));
+  const top = players.filter((p) => p.score === best).map((p) => p.id);
+  return top.includes(tieWinner) ? [tieWinner] : top;
 }
 
 function expectPhase(s, ...phases) {
@@ -54,21 +83,100 @@ function enter(s, phase) {
   s.step += 1;
 }
 
-function openQuestion(s, ctx, eligible = s.players.map((p) => p.id)) {
+function openQuestion(s, ctx, eligible = s.players.map((p) => p.id), phase = 'question') {
   s.q = freshQuestion(ctx.now, eligible);
-  enter(s, 'question');
+  enter(s, phase);
 }
+
+const AFTER_QUESTION = { question: 'answer', guess: 'rate', tie: 'tieAnswer' };
+const BUZZING = Object.keys(AFTER_QUESTION);
 
 function endQuestion(s, solvedBy) {
   s.q.solvedBy = solvedBy;
   s.q.buzzedBy = null;
-  enter(s, 'answer');
+  enter(s, AFTER_QUESTION[s.phase]);
+}
+
+function shuffle(items, ctx) {
+  const list = [...items];
+  for (let i = list.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(ctx.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+const entryOf = (s, playerId) => s.r3.entries.find((e) => e.playerId === playerId) ?? fail('Игрок не найден');
+
+function startWriting(s, ctx) {
+  const { deck, cycle } = s.r3;
+  s.r3.entries = s.players.map((p, i) => ({
+    playerId: p.id, character: deck[cycle * 4 + i], text: '', submitted: false,
+    status: 'pending', picture: null, ratings: {}, points: null,
+  }));
+  s.r3.order = [];
+  s.r3.current = null;
+  s.r3.deadline = ctx.now + (ctx.writeMs ?? WRITE_MS);
+  s.item = 0;
+  enter(s, 'write');
+}
+
+function endWriting(s) {
+  for (const entry of s.r3.entries) {
+    entry.text = entry.text.trim();
+    if (!entry.text) Object.assign(entry, { status: 'empty', points: 0 });
+  }
+  enter(s, 'draw');
+}
+
+function openGuess(s, ctx) {
+  s.r3.current = s.r3.order[s.item];
+  openQuestion(s, ctx, s.players.map((p) => p.id).filter((id) => id !== s.r3.current), 'guess');
+}
+
+function endCycle(s, ctx) {
+  s.r3.current = null;
+  s.item = 0;
+  if (s.r3.cycle + 1 < CYCLES) {
+    s.r3.cycle += 1;
+    startWriting(s, ctx);
+  } else {
+    enter(s, 'break');
+  }
+}
+
+function award(s, entry, points) {
+  entry.points = points;
+  findPlayer(s, entry.playerId).score += points;
+}
+
+function endRating(s) {
+  const entry = entryOf(s, s.r3.current);
+  const values = Object.values(entry.ratings);
+  const average = values.reduce((sum, v) => sum + v, 0) / values.length;
+  award(s, entry, values.length ? Math.round(average) : FALLBACK_POINTS);
+  enter(s, 'rated');
+}
+
+// A picture result or a host decision only fits an entry in this state during drawing.
+function drawn(s, playerId, status) {
+  expectPhase(s, 'draw');
+  const entry = entryOf(s, playerId);
+  if (entry.status !== status) fail('Сейчас это сделать нельзя');
+  return entry;
+}
+
+function endGame(s, ctx) {
+  const top = winners(s);
+  s.item = 0;
+  if (top.length > 1) openQuestion(s, ctx, top, 'tie');
+  else enter(s, 'final');
 }
 
 // The host may only judge the player who is answering right now.
 function answering(s, playerId) {
-  expectPhase(s, 'question');
-  if (!playerId || s.q.buzzedBy !== playerId) fail('Этот игрок сейчас не отвечает');
+  expectPhase(s, ...BUZZING);
+  if (!playerId || s.q.buzzedBy !== playerId) fail('This player is not answering now');
   return findPlayer(s, playerId);
 }
 
@@ -100,19 +208,23 @@ const ACTIONS = {
 
   start(s, _action, ctx) {
     expectPhase(s, 'lobby');
-    if (s.players.length < 2) fail('Нужно хотя бы два игрока');
+    if (s.players.length < 2) fail('At least two players are needed');
+    const deck = shuffle(ctx.tasks.characters.keys(), ctx).slice(0, 4 * CYCLES);
+    s.r3 = { deck, cycle: 0, deadline: 0, order: [], current: null, entries: [] };
     openQuestion(s, ctx);
   },
 
   buzz(s, { playerId }) {
-    expectPhase(s, 'question');
+    expectPhase(s, ...BUZZING);
     if (!s.q.eligible.includes(playerId) || s.q.out.includes(playerId)) fail('Сейчас вы не отвечаете');
     if (s.q.buzzedBy) fail('Кто-то уже отвечает');
     s.q.buzzedBy = playerId;
   },
 
   correct(s, { playerId }) {
-    answering(s, playerId).score += 1;
+    const player = answering(s, playerId);
+    if (s.phase === 'tie') s.tieWinner = playerId; // decides first place, adds no point
+    else player.score += 1;
     endQuestion(s, playerId);
   },
 
@@ -124,32 +236,96 @@ const ACTIONS = {
 
   hint(s) {
     expectPhase(s, 'question');
-    if (!HINT_ROUNDS.includes(s.round)) fail('В этом раунде нет подсказок');
+    if (!HINT_ROUNDS.includes(s.round)) fail('This round has no hints');
     s.q.hintShown = true;
   },
 
   reveal(s) {
-    expectPhase(s, 'question');
+    expectPhase(s, ...BUZZING);
     endQuestion(s, null);
   },
 
+  describe(s, { playerId, text, final }) {
+    expectPhase(s, 'write');
+    const entry = entryOf(s, playerId);
+    if (entry.submitted) fail('Описание уже отправлено');
+    if (typeof text !== 'string') fail('Напишите описание');
+    entry.text = [...text].slice(0, TEXT_LIMIT).join('');
+    entry.submitted = final === true;
+    if (s.r3.entries.every((e) => e.submitted)) endWriting(s);
+  },
+
+  timeUp(s) {
+    expectPhase(s, 'write');
+    endWriting(s);
+  },
+
+  pictureReady(s, { playerId, picture }) {
+    Object.assign(drawn(s, playerId, 'pending'), { status: 'ready', picture });
+  },
+
+  pictureFailed(s, { playerId }) {
+    drawn(s, playerId, 'pending').status = 'failed';
+  },
+
+  retryPicture(s, { playerId }) {
+    drawn(s, playerId, 'failed').status = 'pending';
+  },
+
+  skipPicture(s, { playerId }) {
+    const entry = drawn(s, playerId, 'failed');
+    entry.status = 'skipped';
+    award(s, entry, FALLBACK_POINTS);
+  },
+
+  rate(s, { playerId, value }) {
+    expectPhase(s, 'rate');
+    findPlayer(s, playerId);
+    const entry = entryOf(s, s.r3.current);
+    if (playerId === entry.playerId) fail('Свою картинку оценивать нельзя');
+    if (Object.hasOwn(entry.ratings, playerId)) fail('Вы уже поставили оценку');
+    if (!Number.isInteger(value) || value < 1 || value > 5) fail('Оценка должна быть от 1 до 5');
+    entry.ratings[playerId] = value;
+    if (s.players.every((p) => p.id === entry.playerId || Object.hasOwn(entry.ratings, p.id))) endRating(s);
+  },
+
+  closeRating(s) {
+    expectPhase(s, 'rate');
+    endRating(s);
+  },
+
   next(s, _action, ctx) {
-    expectPhase(s, 'answer');
-    if (s.item + 1 < ctx.tasks[SPEED_ROUNDS[s.round]].length) {
+    expectPhase(s, 'answer', 'draw', 'rated', 'break', 'tieAnswer');
+    if (s.phase === 'tieAnswer') return enter(s, 'final');
+    if (s.phase === 'draw') {
+      if (s.r3.entries.some((e) => e.status === 'pending' || e.status === 'failed')) {
+        fail('Some pictures are not ready yet');
+      }
+      s.r3.order = shuffle(s.r3.entries.filter((e) => e.status === 'ready').map((e) => e.playerId), ctx);
+      return s.r3.order.length ? openGuess(s, ctx) : endCycle(s, ctx);
+    }
+    if (s.phase === 'rated') {
       s.item += 1;
+      return s.item < s.r3.order.length ? openGuess(s, ctx) : endCycle(s, ctx);
+    }
+    if (s.phase === 'break') {
+      s.round += 1;
+    } else if (s.item + 1 < ctx.tasks[SPEED_ROUNDS[s.round]].length) {
+      s.item += 1;
+      return openQuestion(s, ctx);
     } else if (s.round === SPEED_ROUNDS.length - 1) {
-      return enter(s, 'final');
+      return endGame(s, ctx);
     } else {
       s.round += 1;
-      s.item = 0;
-      if (!SPEED_ROUNDS[s.round]) return enter(s, 'write');
     }
-    openQuestion(s, ctx);
+    s.item = 0;
+    if (SPEED_ROUNDS[s.round]) openQuestion(s, ctx);
+    else startWriting(s, ctx);
   },
 
   adjust(s, { playerId, delta }) {
     const player = findPlayer(s, playerId);
-    if (delta !== 1 && delta !== -1) fail('Очки меняются только по одному');
+    if (delta !== 1 && delta !== -1) fail('Points change one at a time');
     player.score = Math.max(0, player.score + delta);
   },
 

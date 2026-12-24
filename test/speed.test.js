@@ -102,7 +102,9 @@ test('next walks through items and rounds up to Round 3', () => {
 });
 
 test('next walks through the last two rounds, then ends', () => {
-  assert.deepEqual(walk(inRound(3)), [['3.0', '3.1', '4.0', '4.1'], 'final 4']);
+  const s = inRound(3);
+  s.players[0].score = 1; // a single leader, so no tie-breaker
+  assert.deepEqual(walk(s), [['3.0', '3.1', '4.0', '4.1'], 'final 4']);
 });
 
 test('a new question forgets the previous one', () => {
