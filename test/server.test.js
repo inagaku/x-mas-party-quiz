@@ -1,0 +1,394 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtemp, readFile, readdir, stat, mkdir, writeFile, rm } from 'node:fs/promises';
+import http from 'node:http';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, test } from 'node:test';
+import { createServer } from '../src/server.js';
+import { ctx } from './helpers.js';
+
+const HOST_KEY = 'host-secret';
+const PNG = { data: Buffer.from('fake-png'), mimeType: 'image/png' };
+const tasks = {
+  ...ctx.tasks,
+  humans: [{ file: '01-shrek.png', answer: 'а', hint: 'б' }, { file: '02-olaf.png', answer: 'в', hint: 'г' }],
+};
+
+const servers = [];
+const dirs = [];
+
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map(stop));
+  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+const stop = (app) => new Promise((resolve) => app.server.close(() => resolve()));
+
+async function tempDir() {
+  const dir = await mkdtemp(path.join(tmpdir(), 'quiz-'));
+  dirs.push(dir);
+  return dir;
+}
+
+async function start(options = {}) {
+  const dataDir = options.dataDir ?? await tempDir();
+  const server = await createServer({
+    tasks, hostKey: HOST_KEY, publicUrl: 'http://192.0.2.1:3000/', drawPicture: async () => PNG, ...options, dataDir,
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const app = { server, dataDir, url: `http://127.0.0.1:${server.address().port}` };
+  servers.push(app);
+  return app;
+}
+
+const act = (app, role, body, { cookie, type = 'application/json' } = {}) => fetch(`${app.url}/act?role=${role}`, {
+  method: 'POST',
+  headers: { 'content-type': type, ...(cookie && { cookie }) },
+  body: typeof body === 'string' ? body : JSON.stringify(body),
+});
+
+const hostCookie = `host=${HOST_KEY}`;
+
+async function join(app, name) {
+  const res = await act(app, 'phone', { type: 'join', name, token: 'chosen-by-client' });
+  assert.equal(res.status, 200, await res.clone().text());
+  return res.headers.get('set-cookie').split(';')[0];
+}
+
+// An open event stream; next(match) resolves with the first view that satisfies it.
+async function events(app, role, cookie) {
+  const abort = new AbortController();
+  const res = await fetch(`${app.url}/events?role=${role}`, { headers: cookie ? { cookie } : {}, signal: abort.signal });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /^text\/event-stream/);
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  return {
+    async next(match = () => true) {
+      const timeout = setTimeout(() => abort.abort(new Error('no matching view')), 3000);
+      try {
+        for (;;) {
+          const end = buffer.indexOf('\n\n');
+          if (end >= 0) {
+            const data = buffer.slice(0, end).split('\n').find((line) => line.startsWith('data: '));
+            buffer = buffer.slice(end + 2);
+            const view = data && JSON.parse(data.slice(6));
+            if (view && match(view)) return view;
+            continue;
+          }
+          const { value, done } = await reader.read();
+          if (done) return null;
+          buffer += value;
+        }
+      } finally {
+        clearTimeout(timeout);
+      }
+    },
+    close: () => abort.abort(),
+  };
+}
+
+async function view(app, role, cookie) {
+  const stream = await events(app, role, cookie);
+  const first = await stream.next();
+  stream.close();
+  return first;
+}
+
+async function host(app, type, fields = {}) {
+  const { step } = await view(app, 'host', hostCookie);
+  const res = await act(app, 'host', { type, step, ...fields }, { cookie: hostCookie });
+  assert.equal(res.status, 200, await res.clone().text());
+}
+
+// Two players, then through the two speed rounds to Round 3 writing.
+async function toWriting(app) {
+  const phones = [await join(app, 'Аня'), await join(app, 'Боря')];
+  await host(app, 'start');
+  for (let i = 0; i < 4; i += 1) {
+    await host(app, 'reveal');
+    await host(app, 'next');
+  }
+  assert.equal((await view(app, 'screen')).phase, 'write');
+  return phones;
+}
+
+async function describeAll(app, phones) {
+  const { step } = await view(app, 'screen');
+  for (const cookie of phones) {
+    const res = await act(app, 'phone', { type: 'describe', step, text: 'зелёный великан', final: true }, { cookie });
+    assert.equal(res.status, 200, await res.clone().text());
+  }
+}
+
+const statuses = (v) => v.entries?.map((e) => e.status).join();
+
+function raw(app, rawPath) {
+  return new Promise((resolve, reject) => {
+    http.get(app.url, { path: rawPath }, (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    }).on('error', reject);
+  });
+}
+
+test('live update: a join reaches an open screen', async () => {
+  const app = await start();
+  const screen = await events(app, 'screen');
+  assert.equal((await screen.next()).players.length, 0);
+  await join(app, 'Аня');
+  assert.equal((await screen.next()).players[0].name, 'Аня');
+  screen.close();
+});
+
+test('phone cookie: server-made token, same player after reconnecting', async () => {
+  const app = await start();
+  const res = await act(app, 'phone', { type: 'join', name: 'Аня', token: 'chosen-by-client' });
+  const set = res.headers.get('set-cookie');
+  assert.match(set, /^phone=[0-9a-f]{32};/);
+  assert.match(set, /HttpOnly/);
+  assert.match(set, /SameSite=Lax/);
+  const cookie = set.split(';')[0];
+  const first = await view(app, 'phone', cookie);
+  await host(app, 'adjust', { playerId: first.me.id, delta: 1 });
+  const second = await view(app, 'phone', cookie);
+  assert.equal(second.me.id, first.me.id);
+  assert.equal(second.step, first.step);
+  assert.equal((await view(app, 'phone', 'phone=chosen-by-client')).me, null);
+
+  const again = await act(app, 'phone', { type: 'join', name: 'Боря' }, { cookie });
+  assert.equal(again.status, 409);
+  assert.equal((await again.json()).message, 'Вы уже в игре');
+});
+
+test('claim takes a freed seat and sets a new cookie', async () => {
+  const app = await start();
+  const old = await join(app, 'Аня');
+  await join(app, 'Боря');
+  await host(app, 'start');
+  const { me } = await view(app, 'phone', old);
+  await host(app, 'freeSeat', { playerId: me.id });
+  assert.equal((await view(app, 'phone', old)).me, null);
+  const res = await act(app, 'phone', { type: 'claim', playerId: me.id }, { cookie: old });
+  assert.equal(res.status, 200);
+  const cookie = res.headers.get('set-cookie').split(';')[0];
+  assert.notEqual(cookie, old);
+  assert.equal((await view(app, 'phone', cookie)).me.id, me.id);
+});
+
+test('roles', async () => {
+  const app = await start();
+  const phone = await join(app, 'Аня');
+  const status = async (role, type, cookie) => (await act(app, role, { type, step: 0 }, { cookie })).status;
+  assert.equal(await status('phone', 'correct', phone), 403);
+  assert.equal(await status('host', 'correct', phone), 403);
+  assert.equal(await status('host', 'start', `host=wrong`), 403);
+  assert.equal(await status('host', 'join', hostCookie), 403);
+  for (const type of ['timeUp', 'pictureReady', 'pictureFailed']) {
+    assert.equal(await status('phone', type, phone), 403);
+    assert.equal(await status('host', type, hostCookie), 403);
+  }
+  for (const type of ['buzz', 'describe', 'rate']) assert.equal(await status('phone', type), 403);
+  assert.equal(await status('screen', 'buzz', phone), 403);
+  assert.equal((await fetch(`${app.url}/events?role=host`, { headers: { cookie: phone } })).status, 403);
+  assert.equal((await fetch(`${app.url}/events?role=nobody`)).status, 403);
+  // one browser may be both
+  assert.equal((await view(app, 'phone', `${phone}; ${hostCookie}`)).me.name, 'Аня');
+  assert.equal((await view(app, 'host', `${phone}; ${hostCookie}`)).role, 'host');
+});
+
+test('a phone cannot act as another player', async () => {
+  const app = await start();
+  const anya = await join(app, 'Аня');
+  const borya = await join(app, 'Боря');
+  await host(app, 'start');
+  const other = (await view(app, 'phone', borya)).me.id;
+  const { step } = await view(app, 'screen');
+  await act(app, 'phone', { type: 'buzz', step, playerId: other }, { cookie: anya });
+  assert.equal((await view(app, 'screen')).buzzedBy, (await view(app, 'phone', anya)).me.id);
+  const late = await act(app, 'phone', { type: 'buzz', step: step - 1 }, { cookie: borya });
+  assert.equal(late.status, 409);
+  assert.equal((await late.json()).message, 'Этот вопрос уже закрыт');
+});
+
+test('host page needs the key', async () => {
+  const app = await start();
+  for (const url of ['/host', '/host?key=wrong']) {
+    const res = await fetch(app.url + url);
+    assert.equal(res.status, 403);
+    assert.equal(res.headers.get('set-cookie'), null);
+  }
+  const res = await fetch(`${app.url}/host?key=${HOST_KEY}`);
+  assert.notEqual(res.status, 403);
+  assert.match(res.headers.get('set-cookie'), /^host=host-secret;.*HttpOnly.*SameSite=Lax/);
+  assert.notEqual((await fetch(`${app.url}/host`, { headers: { cookie: hostCookie } })).status, 403);
+});
+
+test('bad requests', async () => {
+  const app = await start();
+  assert.equal((await act(app, 'phone', { type: 'join', name: 'x'.repeat(11000) })).status, 413);
+  for (const body of ['{oops', '[1]', '"join"', 'null']) assert.equal((await act(app, 'phone', body)).status, 400);
+  assert.equal((await act(app, 'phone', { type: 'join', name: 'Аня' }, { type: 'text/plain' })).status, 415);
+  assert.equal((await view(app, 'screen')).players.length, 0);
+  for (const p of ['/public/../.env', '/public/%2e%2e/package.json', '/public/..%2fpackage.json', '/public/%', '/public/', '/nothing']) {
+    assert.equal(await raw(app, p), 404, p);
+  }
+  assert.equal(await raw(app, '//'), 404);
+});
+
+test('qr code and round 2 pictures', async () => {
+  const app = await start();
+  const qr = await fetch(`${app.url}/qr.svg`);
+  assert.match(qr.headers.get('content-type'), /^image\/svg\+xml/);
+  assert.match(await qr.text(), /<svg/);
+
+  await join(app, 'Аня');
+  await join(app, 'Боря');
+  await host(app, 'start');
+  await host(app, 'reveal');
+  await host(app, 'next');
+  await host(app, 'reveal');
+  await host(app, 'next');
+  const { task } = await view(app, 'screen');
+  assert.match(task.picture, /^\w+$/);
+  const res = await fetch(`${app.url}/pic/${task.picture}`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'image/png');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(res.headers.get('cache-control'), /private/);
+  for (const id of ['unknown', '__proto__', '01-shrek.png']) {
+    assert.equal((await fetch(`${app.url}/pic/${id}`)).status, 404);
+  }
+});
+
+test('generated pictures are saved and served', async () => {
+  const asked = [];
+  const app = await start({
+    drawPicture: async (text) => {
+      asked.push(text);
+      return { data: Buffer.from('jpeg-bytes'), mimeType: 'image/jpeg' };
+    },
+  });
+  const phones = await toWriting(app);
+  const hostView = await events(app, 'host', hostCookie);
+  await describeAll(app, phones);
+  await hostView.next((v) => statuses(v) === 'ready,ready');
+  hostView.close();
+  assert.equal(asked.length, 2);
+  assert.equal((await readdir(path.join(app.dataDir, 'pictures'))).filter((f) => f.endsWith('.jpg')).length, 2);
+  await host(app, 'next');
+  const { task } = await view(app, 'screen');
+  const res = await fetch(`${app.url}/pic/${task.picture}`);
+  assert.equal(res.headers.get('content-type'), 'image/jpeg');
+  assert.equal(await res.text(), 'jpeg-bytes');
+});
+
+test('restart keeps scores, phase and players', async () => {
+  const app = await start();
+  await join(app, 'Аня');
+  await join(app, 'Боря');
+  await host(app, 'start');
+  const before = await view(app, 'screen');
+  await host(app, 'adjust', { playerId: before.players[0].id, delta: 1 });
+  await stop(app);
+  const saved = path.join(app.dataDir, 'game.json');
+  assert.equal((await stat(saved)).mode & 0o777, 0o600);
+  const after = await view(await start({ dataDir: app.dataDir }), 'screen');
+  assert.equal(after.phase, 'question');
+  assert.deepEqual(after.players.map((p) => [p.name, p.score]), [['Аня', 1], ['Боря', 0]]);
+});
+
+test('restart while drawing requests pending pictures again', async () => {
+  const app = await start({ drawPicture: () => new Promise(() => {}) });
+  await describeAll(app, await toWriting(app));
+  await stop(app);
+  let calls = 0;
+  const again = await start({ dataDir: app.dataDir, drawPicture: async () => { calls += 1; return PNG; } });
+  const hostView = await events(again, 'host', hostCookie);
+  await hostView.next((v) => statuses(v) === 'ready,ready');
+  hostView.close();
+  assert.equal(calls, 2);
+});
+
+test('writing ends on time, also after a restart', async () => {
+  const app = await start({ writeMs: 300 });
+  await toWriting(app);
+  await stop(app);
+  const again = await start({ dataDir: app.dataDir, writeMs: 300 });
+  const screen = await events(again, 'screen');
+  await screen.next((v) => v.phase === 'draw');
+  screen.close();
+});
+
+test('a failed picture can be retried or skipped, and a late one is ignored', async () => {
+  const waiting = [];
+  let fail = true;
+  const app = await start({
+    drawMs: 80,
+    drawPicture: () => {
+      if (fail) return Promise.reject(new Error('no internet'));
+      return new Promise((resolve) => waiting.push(resolve));
+    },
+  });
+  const phones = await toWriting(app);
+  const hostView = await events(app, 'host', hostCookie);
+  await describeAll(app, phones);
+  const failed = await hostView.next((v) => statuses(v) === 'failed,failed');
+  const [first] = failed.entries.map((e) => e.playerId);
+
+  fail = false;
+  await host(app, 'retryPicture', { playerId: first });
+  await hostView.next((v) => statuses(v) === 'pending,failed');
+  // never settles: the server's own limit fails it
+  await hostView.next((v) => statuses(v) === 'failed,failed');
+  await host(app, 'skipPicture', { playerId: first });
+  await hostView.next((v) => statuses(v) === 'skipped,failed');
+  waiting[0](PNG);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(statuses(await view(app, 'host', hostCookie)), 'skipped,failed');
+  assert.deepEqual(await readdir(path.join(app.dataDir, 'pictures')), []);
+  hostView.close();
+});
+
+test('damaged saves are set aside', async () => {
+  const good = await start();
+  await join(good, 'Аня');
+  await stop(good);
+  const state = JSON.parse(await readFile(path.join(good.dataDir, 'game.json'), 'utf8'));
+  const [id] = Object.keys(state.pics);
+  const damaged = [
+    '{"phase":',
+    '{}',
+    JSON.stringify({ ...state, pics: { ...state.pics, [id]: 'gone.png' } }),
+    JSON.stringify({ ...state, pics: { [id]: state.pics[id] } }),
+  ];
+  for (const text of damaged) {
+    const dataDir = await tempDir();
+    await writeFile(path.join(dataDir, 'game.json'), text);
+    const app = await start({ dataDir });
+    assert.equal((await view(app, 'screen')).players.length, 0, text);
+    assert.equal(await readFile(path.join(dataDir, 'game.broken.json'), 'utf8'), text);
+  }
+});
+
+test('the game goes on when saving fails', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
+  const app = await start();
+  await mkdir(path.join(app.dataDir, 'game.json.tmp'));
+  const screen = await events(app, 'screen');
+  await screen.next();
+  await join(app, 'Аня');
+  assert.equal((await screen.next()).players.length, 1);
+  assert.ok(log.mock.callCount() > 0);
+  screen.close();
+});
+
+test('close ends open event streams', async () => {
+  const app = await start();
+  const screen = await events(app, 'screen');
+  await screen.next();
+  await stop(app);
+  assert.equal(await screen.next().catch(() => null), null);
+});
