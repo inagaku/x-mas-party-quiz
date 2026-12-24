@@ -16,11 +16,11 @@ export const ctx = {
   now: 1_000_000,
   random: seeded(1),
   tasks: {
-    emoji: two((n) => ({ emojis: `🎬${n}`, answer: `Фильм ${n}`, hint: `Подсказка ${n}` })),
-    humans: two((n) => ({ file: `0${n}-hero.png`, answer: `Герой ${n}`, hint: `Подсказка ${n}` })),
+    emoji: two((n) => ({ emojis: `🎬${n}`, answer: `ОтветЭмодзи${n}`, hint: `ПодсказкаЭмодзи${n}` })),
+    humans: two((n) => ({ file: `0${n}-secret-hero.png`, answer: `ОтветГерой${n}`, hint: `ПодсказкаГерой${n}` })),
     characters: Array.from({ length: 10 }, (_, i) => ({ name: `Персонаж ${i}`, from: `Мультфильм ${i}` })),
-    descriptions: two((n) => ({ text: `Описание ${n}`, answer: `Ответ ${n}` })),
-    truth: two((n) => ({ statements: ['а', 'б', 'в'], invented: n, sources: ['https://example.com'], note: '' })),
+    descriptions: two((n) => ({ text: `Описание ${n}`, answer: `ОтветОписание${n}` })),
+    truth: two((n) => ({ statements: ['а', 'б', 'в'], invented: n, sources: [`https://source${n}.example.com`], note: `СекретнаяЗаметка${n}` })),
     tie: { emojis: '🦊🐰', answer: 'Зверополис' },
   },
 };

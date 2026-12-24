@@ -9,9 +9,9 @@ const fail = (message) => {
 };
 
 // Task list behind each speed round; round 2 has none.
-const SPEED_ROUNDS = ['emoji', 'humans', null, 'descriptions', 'truth'];
+export const SPEED_ROUNDS = ['emoji', 'humans', null, 'descriptions', 'truth'];
 const HINT_ROUNDS = [0, 1];
-const CYCLES = 2;
+export const CYCLES = 2;
 const WRITE_MS = 30000;
 const TEXT_LIMIT = 500;
 const FALLBACK_POINTS = 3; // skipped picture, or nobody rated
@@ -89,7 +89,7 @@ function openQuestion(s, ctx, eligible = s.players.map((p) => p.id), phase = 'qu
 }
 
 const AFTER_QUESTION = { question: 'answer', guess: 'rate', tie: 'tieAnswer' };
-const BUZZING = Object.keys(AFTER_QUESTION);
+export const BUZZING = Object.keys(AFTER_QUESTION);
 
 function endQuestion(s, solvedBy) {
   s.q.solvedBy = solvedBy;
