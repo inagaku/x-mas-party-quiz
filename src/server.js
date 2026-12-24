@@ -165,7 +165,11 @@ export async function createServer({
       && state.r3.entries.some((e) => e.playerId === playerId && e.status === 'pending');
     let result = { type: 'pictureFailed', step, playerId };
     try {
-      const { data, mimeType } = await Promise.race([drawPicture(text, { signal: abort.signal }), aborted]);
+      const { data, mimeType } = await Promise.race([
+        // then() turns a synchronous throw into a rejection, so apply() never re-enters resume().
+        Promise.resolve().then(() => drawPicture(text, { signal: abort.signal })),
+        aborted,
+      ]);
       if (!wanted()) return;
       if (!Object.hasOwn(EXTENSIONS, mimeType) || !data?.length) throw new Error(`unusable picture (${mimeType})`);
       const picture = randomBytes(12).toString('hex');

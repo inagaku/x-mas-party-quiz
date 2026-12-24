@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makeDrawPicture } from './gemini.js';
 import { createServer } from './server.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -30,16 +31,6 @@ function lanAddress() {
   return found?.address;
 }
 
-async function pictureMaker(apiKey) {
-  try {
-    const { makeDrawPicture } = await import('./gemini.js');
-    return makeDrawPicture({ apiKey });
-  } catch (error) {
-    if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
-    return () => Promise.reject(new Error('picture drawing is not built yet'));
-  }
-}
-
 const address = process.env.HOST_IP || lanAddress();
 if (!address) console.warn('No network address found: phones cannot connect. Join Wi-Fi or set HOST_IP.');
 if (!process.env.GEMINI_API_KEY) console.warn('GEMINI_API_KEY is missing: Round 3 pictures will not work.');
@@ -52,7 +43,7 @@ const server = await createServer({
   dataDir,
   hostKey: key,
   publicUrl: phoneUrl,
-  drawPicture: await pictureMaker(process.env.GEMINI_API_KEY),
+  drawPicture: makeDrawPicture({ apiKey: process.env.GEMINI_API_KEY }),
 });
 
 try {

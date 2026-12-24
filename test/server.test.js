@@ -322,7 +322,8 @@ test('writing ends on time, also after a restart', async () => {
   screen.close();
 });
 
-test('a failed picture can be retried or skipped, and a late one is ignored', async () => {
+test('a failed picture can be retried or skipped, and a late one is ignored', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
   const waiting = [];
   let fail = true;
   const app = await start({
@@ -349,10 +350,43 @@ test('a failed picture can be retried or skipped, and a late one is ignored', as
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(statuses(await view(app, 'host', hostCookie)), 'skipped,failed');
   assert.deepEqual(await readdir(path.join(app.dataDir, 'pictures')), []);
+  assert.deepEqual(
+    log.mock.calls.map((c) => c.arguments.join(' ')),
+    ['Picture failed: no internet', 'Picture failed: no internet', 'Picture failed: no picture within 0.08 s'],
+  );
   hostView.close();
 });
 
-test('damaged saves are set aside', async () => {
+test('a drawPicture that throws at once fails each picture once', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
+  let calls = 0;
+  const app = await start({ drawPicture: () => { calls += 1; throw new Error('boom'); } });
+  const phones = await toWriting(app);
+  const hostView = await events(app, 'host', hostCookie);
+  await describeAll(app, phones);
+  await hostView.next((v) => statuses(v) === 'failed,failed');
+  hostView.close();
+  assert.equal(calls, 2);
+  assert.deepEqual(log.mock.calls.map((c) => c.arguments.join(' ')), ['Picture failed: boom', 'Picture failed: boom']);
+});
+
+test('a picture that arrives after newGame changes nothing', async () => {
+  const waiting = [];
+  const app = await start({ drawPicture: () => new Promise((resolve) => waiting.push(resolve)) });
+  await describeAll(app, await toWriting(app));
+  await host(app, 'newGame');
+  const before = await view(app, 'host', hostCookie);
+  assert.equal(before.phase, 'lobby');
+  assert.equal(waiting.length, 2);
+  for (const resolve of waiting) resolve(PNG);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(await view(app, 'host', hostCookie), before);
+  assert.deepEqual(await readdir(path.join(app.dataDir, 'pictures')), []);
+  await join(app, 'Вера');
+});
+
+test('damaged saves are set aside', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
   const good = await start();
   await join(good, 'Аня');
   await stop(good);
@@ -370,7 +404,9 @@ test('damaged saves are set aside', async () => {
     const app = await start({ dataDir });
     assert.equal((await view(app, 'screen')).players.length, 0, text);
     assert.equal(await readFile(path.join(dataDir, 'game.broken.json'), 'utf8'), text);
+    assert.match(log.mock.calls.at(-1).arguments[0], /^The saved game cannot be used .*starting a new game\.$/);
   }
+  assert.equal(log.mock.callCount(), damaged.length);
 });
 
 test('the game goes on when saving fails', async (t) => {
