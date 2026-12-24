@@ -83,11 +83,7 @@ function truthTask(v) {
 const SPEED = { 0: (v) => emojiTask(v, 'Эмодзи-шифр', counter(v, 'Вопрос')), 1: humansTask, 3: descriptionTask, 4: truthTask };
 const speed = (v) => SPEED[v.round](v);
 
-const tiedNames = (v) => {
-  const best = Math.max(...v.players.map((p) => p.score));
-  return esc(list.format(v.players.filter((p) => p.score === best).map((p) => p.name)));
-};
-const tie = (v) => emojiTask(v, 'Решающий вопрос', tiedNames(v));
+const tie = (v) => emojiTask(v, 'Решающий вопрос', esc(names(v, v.eligible)));
 
 // Picture reveal: the character, what was written, and who wrote it.
 function revealed(v, ...below) {
@@ -137,3 +133,179 @@ const SCREENS = {
 };
 
 export const screenHtml = (view) => SCREENS[view.phase](view);
+
+// --- Phone page ---
+
+const PLACES = ['Первое место!', 'Второе место', 'Третье место', 'Четвёртое место'];
+
+// data-status is read out by the page's live region.
+const header = (me) => `<header><p class="ph-name">${esc(me.name)}</p><p class="ph-score">${points(me.score)}</p></header>`;
+const foot = (text) => `<p class="ft">${text}</p>`;
+const bigTitle = (text) => `<h1 class="ph-big" data-status>${text}</h1>`;
+const picture = (v) => `<img class="ph-pic" src="/pic/${esc(v.task.picture)}" alt="Картинка">`;
+
+function newcomer(v) {
+  if (v.phase === 'lobby') {
+    return `<form class="ph-join"><h1 class="ph-title"><label for="name">Как тебя зовут?</label></h1><input id="name" class="box" maxlength="12" autocomplete="off" enterkeyhint="go" required><button class="go">Войти в игру</button></form>`;
+  }
+  return `<h1 class="ph-title" data-status>Игра уже идёт</h1>${v.freeSeats.length
+    ? v.freeSeats.map((p) => `<button class="go" type="button" data-claim="${esc(p.id)}">Я — ${esc(p.name)}</button>`).join('')
+    : '<p class="ft">Свободных мест нет</p>'}`;
+}
+
+function buzzScreen(v) {
+  const { me } = v;
+  if (v.phase === 'tie' && !v.eligible.includes(me.id)) {
+    return `${header(me)}${bigTitle('Решающий вопрос')}${foot(`Играют: ${esc(names(v, v.eligible))}`)}`;
+  }
+  let [cls, label, hint] = ['off', 'Подожди', ''];
+  if (me.isAuthor) [label, hint] = ['Это твоя картинка', 'Не подсказывай!'];
+  else if (me.isOut) [label, hint] = ['Пропускаешь этот вопрос', 'Ждём следующий'];
+  else if (v.buzzedBy === me.id) [cls, label, hint] = ['mine', 'Отвечаешь ты!', 'Говори вслух'];
+  else if (v.buzzedBy) label = `Отвечает ${esc(nameOf(v, v.buzzedBy))}`;
+  else if (me.canBuzz) [cls, label, hint] = ['on', 'Знаю!', 'Жми, если знаешь'];
+  // data-step makes each question a new button, and tells the server which one was tapped.
+  return `${header(me)}<button type="button" class="bz ${cls}" data-status data-step="${v.step}"${cls === 'on' ? '' : ' disabled'}>${label}</button>${foot(hint)}`;
+}
+
+function phoneAnswer(v) {
+  const truth = v.round === 4 && v.phase === 'answer';
+  return `${header(v.me)}<div class="ph-answer" data-status><p>${truth ? `Выдумка — номер ${v.answer.invented + 1}` : `Ответ: ${esc(v.answer)}`}</p>${
+    truth ? `<p class="ph-note">${esc(v.answer.note)}</p>` : ''}</div>${verdict(v, v.phase === 'tieAnswer' ? '' : undefined)}`;
+}
+
+// No score, time or draft in this HTML: it must stay the same while someone types.
+function writing(v) {
+  const { character, submitted } = v.me;
+  if (submitted) return `${bigTitle('Отправлено')}${foot('Ждём остальных')}`;
+  return `<p class="ph-score">Твой персонаж</p><h1 class="ph-title" data-status>${esc(character)}</h1><p class="ph-score">Не называй имя и фильм</p><textarea class="box" data-step="${v.step}" maxlength="500" aria-label="Описание персонажа"></textarea><p class="ph-time"><span class="sr-only">Осталось секунд: </span><b data-countdown></b></p><button type="button" class="go" data-done>Готово</button>`;
+}
+
+function rating(v) {
+  const { me } = v;
+  if (me.isAuthor) return `${bigTitle('Твою картинку оценивают')}${foot('Остальные ставят оценку')}`;
+  if (me.rated) return `${bigTitle('Оценка принята')}${foot('Ждём остальных')}`;
+  return `<h1 class="ph-question" data-status>Похож? Это ${esc(v.reveal.name)}</h1>${picture(v)}<div class="rate" role="group" aria-label="Оценка от 1 до 5">${
+    [1, 2, 3, 4, 5].map((n) => `<button type="button" data-value="${n}" aria-pressed="false">${n}</button>`).join('')
+  }</div><p class="scale"><span>1 — совсем нет</span><span>5 — вылитый</span></p><button type="button" class="go" data-rate="${v.step}" disabled>Оценить</button>`;
+}
+
+function rated(v) {
+  const { authorId, name, points: earned } = v.reveal;
+  const who = authorId === v.me.id ? 'Тебе' : esc(nameOf(v, authorId));
+  return `${header(v.me)}<div class="ph-answer"><p>${esc(name)}</p></div>${bigTitle(`${who}: +${points(earned)}`)}${foot('Смотри на большой экран')}`;
+}
+
+const PHONE = {
+  lobby: (v) => `${header(v.me)}${bigTitle('Ты в игре!')}${foot('Ждём остальных. Смотри на большой экран')}`,
+  question: buzzScreen,
+  guess: buzzScreen,
+  tie: buzzScreen,
+  answer: phoneAnswer,
+  tieAnswer: phoneAnswer,
+  write: writing,
+  draw: (v) => `${header(v.me)}${bigTitle('ИИ рисует…')}${foot('Смотри на большой экран')}`,
+  rate: rating,
+  rated,
+  break: (v) => `${header(v.me)}${bigTitle('Антракт!')}${foot('Не закрывай страницу')}`,
+  final: (v) => `<p class="ph-name">${esc(v.me.name)}</p>${bigTitle(PLACES[v.me.place - 1])}<p class="ph-score">${points(v.me.score)}</p>${foot('С Новым годом!')}`,
+};
+
+export const phoneHtml = (view) => (view.me ? PHONE[view.phase](view) : newcomer(view));
+
+// --- Host page: English, with the players' and films' Russian text ---
+
+const ROUND_NAMES = ['Emoji Cipher', 'Characters as Humans', 'Describe It to the AI', 'Funny Descriptions', 'Truth or AI'];
+const STATUS = { pending: 'drawing…', ready: 'picture ready', failed: 'picture failed', skipped: 'skipped, +3', empty: 'no description, 0' };
+
+// Every host action is a button that carries what the server needs.
+const button = (type, label, { step, player, delta, cls = '', confirm, disabled, aria } = {}) => `<button type="button"${cls ? ` class="${cls}"` : ''} data-act="${type}"${
+  step === undefined ? '' : ` data-step="${step}"`}${player ? ` data-player="${esc(player)}"` : ''}${delta ? ` data-delta="${delta}"` : ''}${
+  confirm ? ` data-confirm="${esc(confirm)}"` : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}${disabled ? ' disabled' : ''}>${label}</button>`;
+
+function hostTask(v) {
+  const { task, answer } = v;
+  if (!task) return '';
+  if (task.statements) {
+    return `<ol lang="ru">${task.statements.map((t, i) => `<li${i === answer.invented ? ' class="invented"' : ''}>${esc(t)}</li>`).join('')}</ol><p class="ans">Invented: number ${answer.invented + 1}<br><span lang="ru">${esc(answer.note)}</span></p>`;
+  }
+  const shown = task.emojis ? `<p class="emoji">${esc(task.emojis)}</p>`
+    : task.picture ? `<img class="pic" src="/pic/${esc(task.picture)}" alt="The picture on the screen">`
+      : `<p class="said" lang="ru">${esc(task.text)}</p>`;
+  return `${shown}<p class="ans">Answer: <b lang="ru">${esc(answer)}</b>${
+    v.hint ? `<br>Hint${v.hintShown ? ' (on screen)' : ''}: <span lang="ru">${esc(v.hint)}</span>` : ''}</p>`;
+}
+
+function entryList(v) {
+  if (!v.entries) return '';
+  return `<ul class="entries">${v.entries.map((e) => {
+    const status = v.phase === 'write' ? (e.submitted ? 'sent' : 'writing…') : STATUS[e.status];
+    const failed = v.phase === 'draw' && e.status === 'failed';
+    return `<li><p><b>${esc(nameOf(v, e.playerId))}</b> · <span lang="ru">${esc(e.character)}</span> · <em>${status}</em></p><p class="said" lang="ru">${esc(e.text)}</p>${
+      failed ? `<p class="btns">${button('retryPicture', 'Try again', { player: e.playerId })}${button('skipPicture', 'Skip (+3 points)', { player: e.playerId })}</p>` : ''}</li>`;
+  }).join('')}</ul>`;
+}
+
+function hostLobby(v) {
+  return `<p>Phones open <b>${esc(v.phoneUrl)}</b></p><img class="join-qr" src="/qr.svg" alt="QR code of the phone address"><p>Joined: ${
+    v.players.length ? v.players.map((p) => esc(p.name)).join(', ') : 'nobody yet'}</p>`;
+}
+
+function hostBody(v) {
+  if (v.phase === 'lobby') return hostLobby(v);
+  if (v.phase === 'write') return `<p class="big"><b data-countdown></b> s left</p>${entryList(v)}`;
+  if (v.phase === 'draw') return entryList(v);
+  if (v.phase === 'break') return '<p class="big">Time for a break.</p>';
+  if (v.phase === 'final') return `<p class="big">Winner: ${esc(v.winners.map((id) => nameOf(v, id)).join(', '))}</p>`;
+
+  const buzzing = ['question', 'guess', 'tie'].includes(v.phase);
+  const out = [];
+  // The describer is the one whose secret character is the answer.
+  const describer = v.phase === 'guess' && v.entries?.find((e) => e.character === v.answer);
+  if (describer) out.push(`<p>Described by ${esc(nameOf(v, describer.playerId))}:</p><p class="said" lang="ru">${esc(describer.text)}</p>`);
+  out.push(hostTask(v));
+  if (buzzing) {
+    out.push(`<p><b data-elapsed></b> s elapsed</p><p class="big" aria-live="polite">${v.buzzedBy ? `${esc(nameOf(v, v.buzzedBy))} buzzed first` : 'Nobody has buzzed'}</p>${
+      v.out.length ? `<p>Out: ${v.out.map((id) => esc(nameOf(v, id))).join(', ')}</p>` : ''}`);
+  } else if (v.phase !== 'rate' && v.phase !== 'rated') {
+    out.push(`<p class="big">${v.solvedBy ? `Correct: ${esc(nameOf(v, v.solvedBy))}` : 'Nobody got it'}</p>`);
+  }
+  if (v.phase === 'rate') out.push(`<p class="big">Rated: ${v.finished?.length ? v.finished.map((id) => esc(nameOf(v, id))).join(', ') : 'nobody yet'}</p>`);
+  if (v.phase === 'rated') out.push(`<p class="big">${esc(nameOf(v, v.reveal.authorId))}: +${v.reveal.points}</p>`);
+  return out.join('') + entryList(v);
+}
+
+// A bar fixed to the bottom. Correct, Wrong and Next each keep their own place, so a double
+// click on one never lands on another.
+function actionBar(v) {
+  const { step } = v;
+  const buzzing = ['question', 'guess', 'tie'].includes(v.phase);
+  const extra = [];
+  if (v.phase === 'question' && v.round < 2) extra.push(button('hint', v.hintShown ? 'Hint shown' : 'Show hint', { step, disabled: v.hintShown }));
+  if (buzzing) extra.push(button('reveal', 'Show answer', { step }));
+  if (v.phase === 'rate') extra.push(button('closeRating', 'Close rating', { step }));
+  const judge = (type, label, cls) => (buzzing && v.buzzedBy ? button(type, label, { step, player: v.buzzedBy, cls }) : '<span></span>');
+  let main = '<span></span>';
+  if (v.phase === 'lobby') main = button('start', `Start (${v.players.length} of 4 joined)`, { cls: 'next', disabled: v.players.length < 2 });
+  else if (v.next) main = button('next', esc(v.next), { step, cls: 'next' });
+  return `<div class="bar"><p class="msg" role="alert"></p><div class="btns">${extra.join('')}</div><div class="main">${judge('correct', 'Correct, +1', 'yes')}${judge('wrong', 'Wrong', 'no')}${main}</div></div>`;
+}
+
+function scores(v) {
+  return `<section class="scores"><h2>Scores</h2><table>${v.players.map((p) => `<tr><th scope="row">${esc(p.name)}</th><td>${p.score}</td><td>${
+    button('adjust', '−', { player: p.id, delta: -1, aria: `One point less for ${p.name}` })}${
+    button('adjust', '+', { player: p.id, delta: 1, aria: `One point more for ${p.name}` })}</td><td>${
+    button('freeSeat', 'Free seat', { player: p.id, confirm: `Free the seat of ${p.name}? Their phone will be signed out.` })}</td></tr>`).join('')}</table>${
+    button('newGame', 'New game', { cls: 'no', confirm: 'Start a new game? All scores go back to zero.' })}</section>`;
+}
+
+function hostTitle(v) {
+  if (v.phase === 'lobby') return 'Lobby';
+  if (v.phase === 'final') return 'Final';
+  if (v.phase === 'break') return 'Break';
+  if (v.phase === 'tie' || v.phase === 'tieAnswer') return 'Tie-breaker';
+  const number = v.itemCount ? `, ${v.round === 2 ? 'picture' : 'question'} ${v.item + 1} of ${v.itemCount}` : '';
+  return `Round ${v.round + 1} of 5: ${ROUND_NAMES[v.round]}${v.cycle === null ? '' : `, cycle ${v.cycle + 1} of 2`}${number}`;
+}
+
+export const hostHtml = (v) => `<section class="play"><h1>${hostTitle(v)}</h1>${hostBody(v)}</section>${scores(v)}${actionBar(v)}`;

@@ -26,7 +26,7 @@ const ALLOWED = {
   ],
 };
 const BODY_LIMIT = 10 * 1024;
-const PING_MS = 15000;
+const PING_MS = 10000;
 const DRAW_MS = 130000;
 
 const digest = (text) => createHash('sha256').update(text).digest();
@@ -77,7 +77,7 @@ function checkSave(state, ctx) {
 }
 
 export async function createServer({
-  tasks, dataDir, hostKey, publicUrl, drawPicture, writeMs = 30000, drawMs = DRAW_MS,
+  tasks, dataDir, hostKey, publicUrl, drawPicture, writeMs = 30000, drawMs = DRAW_MS, pingMs = PING_MS,
 }) {
   const saveFile = path.join(dataDir, 'game.json');
   const pictures = path.join(dataDir, 'pictures');
@@ -126,6 +126,7 @@ export async function createServer({
   function push(res, { role, token }) {
     try {
       const view = viewFor(state, { role, playerId: playerByToken(token)?.id }, context());
+      if (role === 'host') view.phoneUrl = publicUrl;
       res.write(`data: ${JSON.stringify(view)}\n\n`);
     } catch (error) {
       console.error('Could not send a view:', error);
@@ -290,8 +291,9 @@ export async function createServer({
   });
 
   const ping = setInterval(() => {
-    for (const res of streams.keys()) res.write(': ping\n\n');
-  }, PING_MS).unref();
+    // A named event, not a comment: pages reconnect when they hear nothing.
+    for (const res of streams.keys()) res.write('event: ping\ndata: {}\n\n');
+  }, pingMs).unref();
 
   // Waiting work starts only once the port is ours, so a second copy never spends on pictures.
   server.on('listening', resume);

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1c5f9c">
+<title>Новогодняя викторина</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/public/style.css">
+</head>
+<body class="phone">
+<svg class="hill" viewBox="0 0 180 44" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6Q80 -2 180 4V44H0Z" fill="#fff"/></svg>
+<main>
+  <div id="play"></div>
+  <p id="msg" class="msg" role="alert"></p>
+</main>
+<p id="status" class="sr-only" aria-live="polite"></p>
+<script type="module">
+import { act, connect, paint, reconnect } from '/public/client.js';
+import { phoneHtml } from '/public/render.js';
+
+const page = document.getElementById('play');
+const msg = document.getElementById('msg');
+const status = document.getElementById('status');
+let draftTimer;
+let endTimer;
+let deadline = 0;
+let drafts = Promise.resolve();
+
+// The text box as it is now. Sent one at a time, so an older draft never overwrites a newer one.
+function describe(final) {
+  const box = page.querySelector('textarea');
+  if (!box) return drafts;
+  const action = { type: 'describe', step: Number(box.dataset.step), text: box.value, final };
+  drafts = drafts.then(() => act(action)); // a refused draft is not worth a message
+  return drafts;
+}
+
+connect('phone', (view) => {
+  const html = phoneHtml(view);
+  const fresh = page.painted !== html;
+  paint(page, html);
+  if (fresh) {
+    msg.textContent = '';
+    status.textContent = page.querySelector('[data-status]')?.innerText ?? '';
+    const box = page.querySelector('textarea');
+    if (box) box.value = view.me.text ?? '';
+  }
+  clearTimeout(endTimer);
+  if (view.phase === 'write' && view.me && !view.me.submitted) {
+    deadline = performance.now() + view.msLeft;
+    endTimer = setTimeout(() => describe(false), view.msLeft);
+  }
+});
+
+// The button stays disabled after success, so a second tap does nothing.
+async function send(button, request) {
+  if (button.disabled) return false;
+  button.disabled = true;
+  msg.textContent = '';
+  const { ok, message } = await request();
+  if (!ok) {
+    button.disabled = false;
+    msg.textContent = message;
+  }
+  return ok;
+}
+
+// join and claim set the cookie, which the stream reads only when it opens.
+const enter = async (button, action) => { if (await send(button, () => act(action))) reconnect(); };
+
+function buzz(button) {
+  navigator.vibrate?.(60);
+  send(button, () => act({ type: 'buzz', step: Number(button.dataset.step) }));
+}
+
+page.addEventListener('pointerdown', (event) => {
+  const button = event.target.closest('.bz:enabled');
+  if (button && event.button === 0) buzz(button);
+});
+
+page.addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (!button || button.disabled) return;
+  const { claim, value, rate } = button.dataset;
+  // A click with no pointer behind it comes from a keyboard or a screen reader.
+  if (button.matches('.bz')) { if (event.detail === 0) buzz(button); }
+  else if (claim) enter(button, { type: 'claim', playerId: claim });
+  else if (value) {
+    for (const other of page.querySelectorAll('[data-value]')) other.setAttribute('aria-pressed', other === button);
+    page.querySelector('[data-rate]').disabled = false;
+  } else if (rate) {
+    const value = Number(page.querySelector('[aria-pressed="true"]').dataset.value);
+    send(button, () => act({ type: 'rate', step: Number(rate), value }));
+  } else if ('done' in button.dataset) {
+    if (!page.querySelector('textarea').value.trim()) { msg.textContent = 'Напишите описание'; return; }
+    clearTimeout(draftTimer);
+    send(button, () => describe(true));
+  }
+});
+
+page.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const name = page.querySelector('#name').value;
+  enter(event.target.querySelector('button'), { type: 'join', name });
+});
+
+page.addEventListener('input', (event) => {
+  if (!event.target.matches('textarea')) return;
+  msg.textContent = '';
+  clearTimeout(draftTimer);
+  // In the last second there is no time to wait: the laptop's clock may be slightly ahead.
+  draftTimer = setTimeout(() => describe(false), deadline - performance.now() < 1000 ? 0 : 300);
+});
+</script>
+</body>
+</html>

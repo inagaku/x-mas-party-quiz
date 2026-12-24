@@ -118,6 +118,7 @@ export function viewFor(s, who, ctx) {
     msLeft: s.phase === 'write' ? Math.max(0, s.r3.deadline - ctx.now) : null,
     players: s.players.map(({ id, name, score }) => ({ id, name, score })),
     buzzedBy: s.q.buzzedBy,
+    eligible: s.phase === 'tie' || s.phase === 'tieAnswer' ? [...s.q.eligible] : null,
     out: OUT_PHASES.includes(s.phase) ? [...s.q.out] : [],
     winners: s.phase === 'final' ? winners(s) : null,
     solvedBy: REVEALED.includes(s.phase) ? s.q.solvedBy : null,

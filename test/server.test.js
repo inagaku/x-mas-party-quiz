@@ -428,3 +428,19 @@ test('close ends open event streams', async () => {
   await stop(app);
   assert.equal(await screen.next().catch(() => null), null);
 });
+
+test('the keep-alive is an event that pages can see', async () => {
+  const app = await start({ pingMs: 20 });
+  const abort = new AbortController();
+  const res = await fetch(`${app.url}/events?role=screen`, { signal: abort.signal });
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let text = '';
+  while (!text.includes('event: ping\ndata: {}\n\n')) text += (await reader.read()).value;
+  abort.abort();
+});
+
+test('only the host view carries the phone address', async () => {
+  const app = await start();
+  assert.equal((await view(app, 'host', hostCookie)).phoneUrl, 'http://192.0.2.1:3000/');
+  assert.equal((await view(app, 'screen')).phoneUrl, undefined);
+});

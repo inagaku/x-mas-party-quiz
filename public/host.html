@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Quiz host</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/public/style.css">
+</head>
+<body class="host">
+<main id="host"></main>
+<script type="module">
+import { act, connect, paint } from '/public/client.js';
+import { hostHtml } from '/public/render.js';
+
+const page = document.getElementById('host');
+let opened = null; // when the question on show opened, on this browser's clock
+
+function elapsed() {
+  const el = page.querySelector('[data-elapsed]');
+  if (el && opened !== null) el.textContent = Math.floor((performance.now() - opened) / 1000);
+}
+setInterval(elapsed, 250);
+
+connect('host', (view) => {
+  opened = view.elapsedMs === null ? null : performance.now() - view.elapsedMs;
+  paint(page, hostHtml(view));
+  elapsed();
+});
+
+page.addEventListener('click', async (event) => {
+  const button = event.target.closest('button[data-act]');
+  if (!button || button.disabled) return;
+  const { act: type, step, player, delta, confirm: question } = button.dataset;
+  if (question && !window.confirm(question)) return;
+  const msg = page.querySelector('.msg');
+  msg.textContent = '';
+  button.disabled = true;
+  const { ok, message } = await act({
+    type, playerId: player, step: step && Number(step), delta: delta && Number(delta),
+  });
+  button.disabled = false;
+  if (!ok) page.querySelector('.msg').textContent = message;
+});
+</script>
+</body>
+</html>

@@ -2,6 +2,7 @@
 import { seconds } from './render.js';
 
 const LOST_AFTER_MS = 3000;
+const SILENT_AFTER_MS = 25000; // the server pings every 10 seconds
 const NO_LINK = 'Нет связи с игрой';
 
 let role;
@@ -9,10 +10,12 @@ let onView;
 let source;
 let retry;
 let lost;
+let heard;
 let deadline = null;
 let banner;
 
 const found = () => {
+  heard = Date.now();
   clearTimeout(lost);
   lost = undefined;
   banner.hidden = true;
@@ -26,8 +29,10 @@ export function reconnect() {
   clearTimeout(retry);
   source?.close();
   missing();
+  heard = Date.now();
   source = new EventSource(`/events?role=${role}`);
   source.onopen = found;
+  source.addEventListener('ping', found);
   source.onmessage = (event) => {
     found();
     const view = JSON.parse(event.data);
@@ -60,6 +65,10 @@ export function connect(who, callback) {
   banner.hidden = true;
   document.addEventListener('visibilitychange', () => { if (!document.hidden) reconnect(); });
   window.addEventListener('pageshow', reconnect);
+  window.addEventListener('offline', reconnect);
+  window.addEventListener('online', reconnect);
+  // A connection can die without an error, for instance while a phone sleeps.
+  setInterval(() => { if (Date.now() - heard >= SILENT_AFTER_MS) reconnect(); }, 1000);
   setInterval(tick, 200);
   reconnect();
 }

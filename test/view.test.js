@@ -247,3 +247,11 @@ test('drawing is true only while a picture is pending', () => {
   for (const { playerId } of s.r3.entries) s = play(s, { type: 'pictureFailed', playerId });
   assert.equal(screen(s).drawing, false);
 });
+
+test('eligible players are listed in the tie phases only', () => {
+  let s = play(createGame(ctx), { type: 'join', name: 'Аня', token: 'a' }, { type: 'join', name: 'Боря', token: 'b' }, { type: 'start' });
+  const ids = s.players.map((p) => p.id);
+  assert.equal(viewFor(s, { role: 'screen' }, ctx).eligible, null);
+  s = { ...s, phase: 'tie' };
+  for (const role of ['screen', 'phone', 'host']) assert.deepEqual(viewFor(s, { role }, ctx).eligible, ids);
+});
