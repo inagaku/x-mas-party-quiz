@@ -364,7 +364,7 @@ test('a failed picture can be retried or skipped, and a late one is ignored', as
   assert.deepEqual(await readdir(path.join(app.dataDir, 'pictures')), []);
   assert.deepEqual(
     log.mock.calls.map((c) => c.arguments.join(' ')),
-    ['Picture failed: no internet', 'Picture failed: no internet', 'Picture failed: no picture within 0.08 s'],
+    ['Picture failed: no internet', 'Picture failed: no internet', 'Picture failed (time_limit): no picture within 0.08 s'],
   );
   hostView.close();
 });
@@ -498,4 +498,57 @@ test('a save from before cycles could be chosen still opens', async () => {
   const screen = await view(again, 'screen');
   assert.deepEqual([screen.phase, screen.players.length, screen.cycles], ['write', 2, 3]);
   assert.equal(phones.length, 2);
+});
+
+const blocked = async () => { throw Object.assign(new Error('no'), { code: 'image_safety', reply: '{}' }); };
+
+async function failBoth(app) {
+  const phones = await toWriting(app);
+  const hostView = await events(app, 'host', hostCookie);
+  await describeAll(app, phones);
+  const failed = await hostView.next((v) => statuses(v) === 'failed,failed');
+  return { phones, hostView, failed, first: failed.entries[0].playerId };
+}
+
+test('a rewrite times out on its own; the reason reaches the host and the log', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
+  const app = await start({ writeMs: 80, drawPicture: blocked });
+  const { hostView, failed, first } = await failBoth(app);
+  assert.equal(failed.entries[0].reason, 'image_safety');
+  assert.equal(log.mock.calls[0].arguments.join(' '), 'Picture failed (image_safety): no | {}');
+  await host(app, 'rewriteSame', { playerId: first });
+  await hostView.next((v) => statuses(v) === 'rewriting,failed');
+  await hostView.next((v) => statuses(v) === 'failed,failed');
+  hostView.close();
+});
+
+test('a restart gives an open rewrite its full time and keeps the draft', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const app = await start({ writeMs: 5000, drawPicture: blocked });
+  const { phones, hostView, first } = await failBoth(app);
+  await host(app, 'rewriteSame', { playerId: first });
+  const { step } = await view(app, 'screen');
+  assert.equal((await act(app, 'phone', { type: 'describe', step, text: 'черновик', final: false }, { cookie: phones[0] })).status, 200);
+  hostView.close();
+  await stop(app);
+  const file = path.join(app.dataDir, 'game.json');
+  const saved = JSON.parse(await readFile(file, 'utf8'));
+  saved.r3.entries[0].rewrite.deadline = Date.now() - 1; // the time ran out while the server was down
+  await writeFile(file, JSON.stringify(saved));
+  const again = await start({ dataDir: app.dataDir, writeMs: 5000 });
+  const phone = await view(again, 'phone', phones[0]);
+  assert.equal(phone.me.text, 'черновик');
+  assert.ok(phone.msLeft > 4000, `msLeft ${phone.msLeft}`);
+});
+
+test('new game ends an open rewrite quietly', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
+  const app = await start({ writeMs: 40, drawPicture: blocked });
+  const { hostView, first } = await failBoth(app);
+  await host(app, 'rewriteNew', { playerId: first });
+  await host(app, 'newGame');
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal((await view(app, 'screen')).phase, 'lobby');
+  assert.equal(log.mock.callCount(), 2);
+  hostView.close();
 });

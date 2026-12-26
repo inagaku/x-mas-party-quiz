@@ -22,7 +22,7 @@ const ALLOWED = {
   phone: ['join', 'claim', 'buzz', 'describe', 'rate'],
   host: [
     'start', 'setCycles', 'correct', 'wrong', 'hint', 'reveal', 'next', 'closeRating',
-    'retryPicture', 'skipPicture', 'adjust', 'freeSeat', 'newGame',
+    'retryPicture', 'skipPicture', 'rewriteSame', 'rewriteNew', 'adjust', 'freeSeat', 'newGame',
   ],
 };
 const BODY_LIMIT = 10 * 1024;
@@ -91,6 +91,7 @@ export async function createServer({
   const streams = new Map(); // response -> { role, token }
   const jobs = new Map(); // "step:playerId" -> AbortController of a picture request
   let timer = null;
+  let rewriteTimers = [];
   let closed = false;
 
   const context = () => ({ now: Date.now(), random: Math.random, tasks, writeMs });
@@ -108,6 +109,7 @@ export async function createServer({
       checkSave(saved, context());
       // A stop during writing must not use up the writing time.
       if (saved.phase === 'write') saved.r3.deadline = Date.now() + writeMs;
+      for (const { rewrite } of saved.r3?.entries ?? []) if (rewrite) rewrite.deadline = Date.now() + writeMs;
       return saved;
     } catch (error) {
       const broken = path.join(dataDir, 'game.broken.json');
@@ -148,10 +150,12 @@ export async function createServer({
     resume();
   }
 
-  // Starts whatever the current state is waiting for: the writing timer or pictures.
+  // Starts whatever the current state is waiting for: the writing timers or pictures.
   function resume() {
     if (closed) return;
     clearTimeout(timer);
+    rewriteTimers.forEach(clearTimeout);
+    rewriteTimers = [];
     if (state.phase === 'write') {
       const { step } = state;
       timer = setTimeout(() => apply({ type: 'timeUp', step }), Math.max(0, state.r3.deadline - Date.now()));
@@ -160,13 +164,19 @@ export async function createServer({
     for (const entry of state.r3.entries) {
       const key = `${state.step}:${entry.playerId}`;
       if (entry.status === 'pending' && !jobs.has(key)) draw(key, state.step, entry);
+      if (entry.status === 'rewriting') {
+        const { step } = state;
+        const { playerId, rewrite } = entry;
+        rewriteTimers.push(setTimeout(() => apply({ type: 'rewriteTimeUp', step, playerId }), Math.max(0, rewrite.deadline - Date.now())));
+      }
     }
   }
 
   async function draw(key, step, { playerId, text }) {
     const abort = new AbortController();
     jobs.set(key, abort);
-    const limit = setTimeout(() => abort.abort(new Error(`no picture within ${drawMs / 1000} s`)), drawMs);
+    const failure = (message, code) => Object.assign(new Error(message), { code });
+    const limit = setTimeout(() => abort.abort(failure(`no picture within ${drawMs / 1000} s`, 'time_limit')), drawMs);
     const aborted = new Promise((_resolve, reject) => {
       abort.signal.addEventListener('abort', () => reject(abort.signal.reason));
     });
@@ -180,12 +190,17 @@ export async function createServer({
         aborted,
       ]);
       if (!wanted()) return;
-      if (!Object.hasOwn(EXTENSIONS, mimeType) || !data?.length) throw new Error(`unusable picture (${mimeType})`);
+      if (!Object.hasOwn(EXTENSIONS, mimeType) || !data?.length) throw failure(`unusable picture (${mimeType})`, 'bad_file');
       const picture = randomBytes(12).toString('hex');
       writeFileSync(path.join(pictures, picture + EXTENSIONS[mimeType]), data);
       result = { type: 'pictureReady', step, playerId, picture };
     } catch (error) {
-      if (!closed) console.error('Picture failed:', error?.message ?? error);
+      // A DOMException has a numeric code, which says nothing to the host.
+      const code = typeof error?.code === 'string' ? error.code : null;
+      result.reason = code;
+      if (!closed) {
+        console.error(`Picture failed${code ? ` (${code})` : ''}:`, `${error?.message ?? error}${error?.reply ? ` | ${error.reply}` : ''}`);
+      }
     } finally {
       clearTimeout(limit);
       jobs.delete(key);
@@ -310,6 +325,7 @@ export async function createServer({
   server.close = (callback) => {
     closed = true;
     clearTimeout(timer);
+    rewriteTimers.forEach(clearTimeout);
     clearInterval(ping);
     for (const abort of jobs.values()) abort.abort(new Error('server closed'));
     for (const res of streams.keys()) res.end();
