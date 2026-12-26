@@ -1,6 +1,6 @@
 # New Year quiz
 
-A quiz for four players. The program runs on your laptop. The TV shows the tasks, the players' phones are the buzzers, and you run the game from a private host page. Players see Russian; your page is in English.
+A quiz for 1 to 12 players. The program runs on your laptop. The TV shows the tasks, the players' phones are the buzzers, and you run the game from a private host page. Players see Russian; your page is in English.
 
 Only Round 3 (AI pictures) needs the internet.
 
@@ -19,7 +19,7 @@ Only Round 3 (AI pictures) needs the internet.
    GEMINI_API_KEY=your-key-here
    ```
 
-   The key needs billing turned on. One picture costs about $0.03 (Google's price page, read on 2026-12-24). A full game makes 12 pictures, about $0.40; **Try again** asks for one more.
+   The key needs billing turned on. One picture costs about $0.03 (Google's price page, read on 2026-12-24). A full game makes one picture per player in each Round 3 cycle: 3 to 16 pictures with the suggested number of cycles, about $0.09 to $0.48, and never more than the 30 characters in the list (about $0.90). The host page shows the number and the cost before you start. **Try again** asks for one more. With 9 to 12 players, all their pictures are asked for at once; your key's rate limit may refuse some, then use **Try again**.
 
 4. Check the key with one picture:
 
@@ -62,7 +62,8 @@ The TV shows the QR code only before the game starts. To rejoin on another phone
 First, on every phone, yours included, set Auto-Lock (screen timeout) to **Never** or the longest option, and turn off Low Power Mode. A locked phone loses the buzz race.
 
 1. Each player opens the game on their phone and types a name (up to 12 characters).
-2. On the host page, tap **Start**. The TV shows what Round 1 is about; every round starts with such a screen. Your page shows the same rules. When everyone is ready, tap **First question** (in Round 3, **Start writing**: the 20 seconds begin at once). You can start as soon as one player has joined; you don't need all four. Nobody new can join after that. With one player, nobody can guess or rate in Round 3: tap **Show answer**, then **Close rating**.
+2. On the host page, choose the number of **Round 3 cycles** (how many times each player describes a character). It cannot change after Start. The page suggests 3 for 1–4 players, 2 for 5–8 and 1 for 9–12, and follows the number of players until you tap a button; your choice then stays, also after New game. A number that needs more characters than the list has is disabled. Then tap **Start**. You can start as soon as one player has joined; up to 12 can play, and nobody new can join after Start.
+   The TV shows what Round 1 is about; every round starts with such a screen. Your page shows the same rules. When everyone is ready, tap **First question** (in Round 3, **Start writing**: the 20 seconds begin at once).
 3. **A question:** it appears on the TV. The first player to tap the buzzer answers aloud. You tap **Correct, +1** or **Wrong**. After "Wrong" the others can buzz. If nobody knows, tap **Show answer**.
 4. **Show hint** is there in Rounds 1, 2 and 4. The host page counts the seconds, so you can wait 20–30 seconds before using it.
 5. The button at the bottom right moves the game on. Its label says what comes next.
@@ -71,11 +72,12 @@ The rounds:
 
 1. **Emoji Cipher:** guess the film.
 2. **Characters as Humans:** guess the character in the picture.
-3. **Describe It to the AI,** three times over:
+3. **Describe It to the AI,** once per cycle:
    - Each player sees a secret character on their phone and has 20 seconds to describe it, without naming it or the film.
    - The AI draws. When every picture is ready or skipped, tap **Show the pictures**.
    - Players guess each picture with the buzzer. The one who described it cannot buzz. A right guess gives 1 point.
    - The others then rate the likeness from 1 to 5, and the author gets the average. If someone does not rate, tap **Close rating**.
+   - With one player there is nobody to guess or rate: each picture opens with the character and the description, and the player gets 3 points. Just tap the Next button.
 4. A break, then **Funny Descriptions:** guess the film.
 5. **Truth or AI:** the player says the number of the invented statement.
 

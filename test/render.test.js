@@ -57,10 +57,64 @@ test('every round is introduced on the screen, phones and host page', () => {
   });
 });
 
+const crowdOf = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `Игрок ${i}`, score: i }));
+
 test('lobby counts the players', () => {
-  assert.ok(html('lobby').includes('Ждём игроков: 2 из 4'));
-  const four = [1, 2, 3, 4].map((n) => ({ id: `${n}`, name: `И${n}`, score: 0 }));
-  assert.ok(html('lobby', { players: four }).includes('Все в сборе!'));
+  assert.ok(html('lobby', { players: [] }).includes('Ждём игроков<'));
+  for (const n of [1, 4, 5, 8, 9]) assert.ok(html('lobby', { players: crowdOf(n) }).includes(`В игре: ${n}. Есть ещё места`), n);
+  assert.ok(html('lobby', { players: crowdOf(12) }).includes('Все 12 мест заняты'));
+});
+
+test('five or more players hang in one row; up to four keep the old layout', () => {
+  for (const n of [1, 4]) {
+    const out = html('question', { players: crowdOf(n) });
+    assert.ok(out.includes(`class="ball c${n - 1} b${n - 1} long"`) === false && !out.includes('strip') && !out.includes('crowd'), n);
+    assert.equal(count(out, /class="ball /g), n);
+  }
+  for (const n of [5, 8, 9, 12]) {
+    const out = html('question', { players: crowdOf(n), buzzedBy: 'p1', out: ['p2'] });
+    assert.equal(count(out, /class="ob /g), n);
+    assert.equal(out.includes('strip many'), n > 7);
+    assert.equal(count(out, /class="o lit"/g), 1);
+    assert.equal(count(out, /class="o dim"/g), 1);
+  }
+  const twelve = html('question', { players: crowdOf(12) });
+  for (const cls of ['c0"', 'c3"', 'c0 p1"', 'c3 p1"', 'c0 p2"', 'c3 p2"']) assert.ok(twelve.includes(`class="ob ${cls}`), cls);
+});
+
+test('the crowded row ticks who is done, and never shows the describer as waiting', () => {
+  const players = crowdOf(8);
+  const write = html('write', { players, finished: ['p0', 'p1'], cycles: 2 });
+  assert.equal(count(write, /class="o wait"/g), 6);
+  assert.equal(count(write, /<b>✓<\/b>/g), 2);
+  assert.ok(write.includes('Готово: 2 из 8') && write.includes('Круг 1 из 2'));
+  const rate = html('rate', { players, finished: ['p0'], reveal: { ...reveal, authorId: 'p7' } });
+  assert.equal(count(rate, /class="o wait"/g), 6);
+  assert.ok(rate.includes('<b>7</b></div><span>Игрок 7') && rate.includes('Готово: 1 из 7') && !rate.includes('Оценили'));
+  const tie = html('tie', { players, eligible: ['p0', 'p1'] });
+  assert.equal(count(tie, /class="o dim"/g), 6);
+});
+
+test('final with five or more: three on top, the rest with shared places; many winners all on top', () => {
+  const players = crowdOf(9).map((p, i) => ({ ...p, score: [9, 7, 7, 5, 5, 3, 2, 1, 0][i] }));
+  const out = html('final', { players, winners: ['p0'] });
+  const [pod, rest] = out.split('class="rest"');
+  assert.equal(count(pod, /class="ob /g), 3);
+  assert.equal(count(rest, /class="ob /g), 6);
+  assert.equal(count(rest, /<em>4<\/em>/g), 2);
+  assert.equal(count(pod, /class="o w"/g), 1);
+  const lost = html('final', { players: players.map((p, i) => (i === 1 ? { ...p, score: 9 } : p)), winners: ['p1'] });
+  assert.ok(lost.includes('<em>2</em> Игрок 0'));
+  const all = html('final', { players: crowdOf(12), winners: crowdOf(12).map((p) => p.id) });
+  assert.ok(all.includes('class="pod all"') && all.includes('champion huge'));
+  assert.equal(count(all.split('class="rest"')[0], /<em>1<\/em>/g), 12);
+});
+
+test('round 3 names the real number of cycles', () => {
+  for (const [cycles, words] of [[1, '1 круг'], [2, '2 круга'], [3, '3 круга']]) {
+    assert.ok(html('intro', { round: 2, cycles }).includes(`Раунд 3 из 5. ${words}<`), words);
+    assert.ok(host('write', { cycle: 0, cycles, round: 2 }).includes(`cycle 1 of ${cycles}`));
+  }
 });
 
 test('buzz tag, hint and verdict appear only when they apply', () => {
@@ -196,6 +250,26 @@ test('phone draw, rated, break and final', () => {
   assert.ok(phone('break').includes('Антракт!'));
   assert.ok(phone('final', { place: 1 }).includes('Первое место!'));
   assert.ok(phone('final', { place: 2 }).includes('Второе место'));
+  assert.ok(phone('final', { place: 5 }, { players: crowdOf(12).map((p, i) => (i ? p : { ...p, id: 'b' })) }).includes('5-е место'));
+  assert.ok(phone('final', { place: 1 }, { players: [players[1]] }).includes('из 1 игрока<'));
+  assert.ok(phone('final', { place: 2 }).includes('из 2 игроков<'));
+});
+
+test('phone shows its own bauble, and the ribbon only to whoever got it', () => {
+  const twelve = crowdOf(12).map((p, i) => (i === 9 ? { ...p, id: 'b' } : p));
+  assert.ok(phone('lobby', {}, { players: twelve }).includes('class="ob c1 p2"'));
+  assert.ok(phone('question', {}, { players: twelve }).includes('class="ob c1 p2"'));
+  const mine = phone('answer', {}, { solvedBy: 'b' });
+  assert.ok(mine.includes('class="answer"') && mine.includes('Верно! +1') && mine.includes('data-status'));
+  assert.ok(!phone('answer', {}, { solvedBy: 'a' }).includes('class="answer"'));
+  const tie = phone('tieAnswer', {}, { solvedBy: 'b', eligible: ['a', 'b'] });
+  assert.ok(tie.includes('Верно!') && !tie.includes('+1'));
+});
+
+test('alone in Round 3 nothing says that nobody guessed', () => {
+  const extra = { players: [players[0]], solvedBy: null, reveal: { ...reveal, points: 3 } };
+  assert.ok(!html('rated', extra).includes('Никто не угадал'));
+  assert.ok(!phone('rated', { id: 'a' }, extra).includes('Никто не угадал'));
 });
 
 // --- Host ---
@@ -206,7 +280,8 @@ const ENTRIES = [
 ];
 const host = (phase, extra = {}) => hostHtml({
   ...base, ...SAMPLES[phase], role: 'host', phase, buzzedBy: null, eligible: null,
-  phoneUrl: 'http://192.0.2.1:3000/', hintShown: false, entries: null, elapsedMs: 0, next: null, ...extra,
+  phoneUrl: 'http://192.0.2.1:3000/', hintShown: false, entries: null, elapsedMs: 0, next: null,
+  setup: { chosen: null, suggested: 3, max: 3, value: 3, characters: 30 }, ...extra,
 });
 const has = (out, type) => out.includes(`data-act="${type}"`);
 
@@ -259,6 +334,22 @@ test('host: every description is visible in Round 3', () => {
   assert.ok(host('guess', { entries: ENTRIES, answer: 'Шрек' }).includes('Described by Миша'));
   assert.ok(host('rate', { entries: ENTRIES, finished: ['b'] }).includes('Rated: Миша'));
   assert.ok(has(host('rate', { entries: ENTRIES }), 'closeRating'));
+});
+
+test('host lobby: cycle buttons, pictures, cost and why a number is off', () => {
+  const setup = (players, extra) => host('lobby', { players: crowdOf(players), setup: { chosen: null, suggested: 1, max: 2, value: 1, characters: 30, ...extra } });
+  const out = setup(12);
+  assert.ok(out.includes('12 of 12') && out.includes('<b>12 pictures</b>, about $0.36'));
+  assert.match(out, /data-value="1" aria-pressed="true"/);
+  assert.match(out, /data-value="3" aria-pressed="false" disabled/);
+  assert.ok(out.includes('Suggested for 12 players. 3 cycles need 36 characters; the list has 30.'));
+  assert.ok(setup(7, { chosen: 1, suggested: 2, max: 3 }).includes('Your choice. Suggested: 2'));
+  assert.ok(setup(11, { chosen: 3, max: 2, value: 2 }).includes('Lowered from 3 to 2: 3 cycles need 33 characters'));
+});
+
+test('host: failed pictures come first while drawing', () => {
+  const out = host('draw', { entries: ENTRIES });
+  assert.ok(out.indexOf('Шрек') < out.indexOf('Карлсон'));
 });
 
 // The buttons of one bar row, by column; an empty column is null.

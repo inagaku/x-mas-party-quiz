@@ -1,5 +1,5 @@
 // What each role may see. Every view is built from a list of fields, never by copying state.
-import { BUZZING, CYCLES, SPEED_ROUNDS, winners } from './game.js';
+import { BUZZING, CYCLES, cycleChoice, SPEED_ROUNDS, winners } from './game.js';
 
 const ROUND_INTROS = [
   null, 'Round 2: Characters as Humans', 'Round 3: Describe It to the AI',
@@ -57,7 +57,7 @@ function reveal(s, ctx) {
 
 // Label for the Next button, or null when the rules would refuse it.
 function nextLabel(s, ctx) {
-  const afterCycle = () => (s.r3.cycle + 1 < CYCLES ? `Start cycle ${s.r3.cycle + 2}: writing` : 'Break');
+  const afterCycle = () => (s.r3.cycle + 1 < (s.r3.cycles ?? CYCLES) ? `Start cycle ${s.r3.cycle + 2}: writing` : 'Break');
   switch (s.phase) {
     case 'intro':
       return SPEED_ROUNDS[s.round] ? 'First question' : 'Start writing';
@@ -118,6 +118,7 @@ export function viewFor(s, who, ctx) {
     item: s.item,
     itemCount: itemCount(s, ctx),
     cycle: inCycle(s.phase) ? s.r3.cycle : null,
+    cycles: s.r3 ? s.r3.cycles ?? CYCLES : null,
     msLeft: s.phase === 'write' ? Math.max(0, s.r3.deadline - ctx.now) : null,
     players: s.players.map(({ id, name, score }) => ({ id, name, score })),
     buzzedBy: s.q.buzzedBy,
@@ -136,6 +137,7 @@ export function viewFor(s, who, ctx) {
     return {
       ...view,
       hintShown,
+      setup: s.phase === 'lobby' ? cycleChoice(s, ctx) : null,
       entries: inCycle(s.phase)
         ? s.r3.entries.map((e) => ({
           playerId: e.playerId, character: characterName(e, ctx), text: e.text,

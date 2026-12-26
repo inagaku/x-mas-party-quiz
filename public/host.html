@@ -35,13 +35,13 @@ page.addEventListener('click', async (event) => {
   const button = event.target.closest('button[data-act]');
   if (!button || button.disabled) return;
   if (button.closest('.bar') && !guard.ready(performance.now())) return;
-  const { act: type, step, player, delta, confirm: question } = button.dataset;
+  const { act: type, step, player, delta, value, confirm: question } = button.dataset;
   if (question && !window.confirm(question)) return;
   const msg = page.querySelector('.msg');
   msg.textContent = '';
   button.disabled = true;
   const { ok, message } = await act({
-    type, playerId: player, step: step && Number(step), delta: delta && Number(delta),
+    type, playerId: player, step: step && Number(step), delta: delta && Number(delta), value: value && Number(value),
   });
   button.disabled = false;
   if (!ok) page.querySelector('.msg').textContent = message;

@@ -128,7 +128,7 @@ test('names', () => {
     refuses(s, { type: 'join', name, token: 't' });
   }
   assert.equal(lobby('А'.repeat(12)).players.length, 1);
-  refuses(lobby('Аня', 'Миша', 'Оля', 'Петя'), join('Юля'));
+  refuses(lobby(...Array.from({ length: 12 }, (_, i) => `Игрок ${i}`)), join('Юля'));
   refuses(s, { type: 'join', name: 'Миша', token: s.players[0].token });
   refuses(s, { type: 'join', name: 'Миша' });
   refuses(game(), join('Оля'));
@@ -138,7 +138,7 @@ test('refusals to players are in Russian', () => {
   assert.throws(() => play(lobby('Аня'), join('Аня')), /[а-я]/i);
 });
 
-test('start needs one to four players', () => {
+test('start needs at least one player', () => {
   refuses(lobby(), start);
   for (const names of [['Аня'], ['Аня', 'Миша'], ['Аня', 'Миша', 'Оля'], ['Аня', 'Миша', 'Оля', 'Петя']]) {
     const s = play(lobby(...names), start);
@@ -203,21 +203,20 @@ test('dispatch never changes its input; unknown actions are refused', () => {
   refuses(s, { type: 'cheat' });
 });
 
-test('one player can play to the final', () => {
+test('one player can play to the final, with nothing to show or close in Round 3', () => {
   let s = play(lobby('Аня'), start);
   const phases = new Set();
   for (let i = 0; s.phase !== 'final' && i < 200; i += 1) {
     phases.add(s.phase);
     const step = {
       question: [reveal],
-      guess: [reveal],
-      rate: [{ type: 'closeRating' }],
       write: [{ type: 'describe', playerId: id(s, 'Аня'), text: 'описание', final: true }],
       draw: [{ type: 'pictureReady', playerId: id(s, 'Аня'), picture: 'p.jpg' }, next],
     }[s.phase] ?? [next];
     s = play(s, ...step);
+    if (s.phase === 'rated') assert.equal(s.q.solvedBy, null);
   }
   assert.equal(s.phase, 'final');
-  assert.ok(phases.has('guess') && phases.has('rate') && phases.has('break'));
-  assert.equal(player(s, 'Аня').score, 9); // three pictures nobody could rate, 3 points each
+  assert.ok(phases.has('rated') && phases.has('break') && !phases.has('guess') && !phases.has('rate'));
+  assert.equal(player(s, 'Аня').score, 9); // three pictures, 3 points each
 });

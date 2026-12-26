@@ -267,3 +267,100 @@ test('a whole game: every round, a wrong answer, a skipped picture, a tie and on
     for (const v of stream.views) assertNoLeak(v, host.views, playerId, playerId && letter(playerId));
   }
 });
+
+test('twelve players over HTTP, with a restart in the middle: nothing leaks', { timeout: 60_000 }, async (t) => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'quiz-twelve-'));
+  const streams = [];
+  let server;
+  let url;
+  const stop = async () => {
+    for (const stream of streams.splice(0)) stream.close();
+    await new Promise((resolve) => server.close(resolve));
+  };
+  t.after(async () => {
+    await stop();
+    await rm(dataDir, { recursive: true, force: true });
+  });
+  const open = async (role, cookie) => {
+    const stream = await record(url, role, cookie);
+    streams.push(stream);
+    return stream;
+  };
+  const who = [...'ABCDEFGHIJKL'];
+  const cookie = {};
+  const id = {};
+  let host;
+  let pages;
+  const seen = []; // [stream, playerId, letter] of every page, before and after the restart
+  const hostViews = [];
+  const start = async () => {
+    server = await createServer({
+      tasks, dataDir, hostKey: HOST_KEY, publicUrl: 'http://192.0.2.1:3000/',
+      drawPicture: async () => ({ data: Buffer.from('fake-png'), mimeType: 'image/png' }),
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    url = `http://127.0.0.1:${server.address().port}`;
+  };
+  const watch = async () => {
+    host = await open('host', HOST);
+    hostViews.push(host.views);
+    pages = [[await open('screen')]];
+    for (const w of who) {
+      const stream = await open('phone', cookie[w]);
+      id[w] = stream.latest().me.id;
+      pages.push([stream, id[w], w]);
+    }
+    seen.push(...pages);
+  };
+
+  await start();
+  for (const w of who) cookie[w] = await post(url, 'phone', { type: 'join', name: `Длинноеимя-${w}` });
+  await post(url, 'phone', { type: 'join', name: 'Лишний' }, undefined, 409);
+  await watch();
+  const fresh = async (match = () => true) => {
+    const stream = await record(url, 'host', HOST);
+    const found = await stream.until(match);
+    stream.close();
+    return found;
+  };
+  let view = await fresh();
+  const hostDoes = async (type, fields = {}) => {
+    await post(url, 'host', { type, step: view.step, ...fields }, HOST);
+    view = await fresh();
+  };
+  const phoneDoes = (w, body, status) => post(url, 'phone', { step: view.step, ...body }, cookie[w], status);
+  const letter = (playerId) => who.find((w) => id[w] === playerId);
+
+  await hostDoes('start');
+  let restarted = false;
+  let pictures = 0;
+  while (view.phase !== 'final') {
+    const { phase } = view;
+    if (phase === 'question' || phase === 'tie') await hostDoes('reveal');
+    else if (phase === 'write') {
+      for (const w of who) await phoneDoes(w, { type: 'describe', text: `черновик-${w}`, final: false });
+      for (const stream of streams) await stream.until((v) => v.step === view.step);
+      await stop();
+      await start();
+      await watch();
+      restarted = true;
+      view = await fresh();
+      assert.equal(view.players.length, 12);
+      for (const w of who) await phoneDoes(w, { type: 'describe', text: `описание-${w}`, final: true });
+      view = await fresh((v) => v.phase === 'draw' && v.entries.every((e) => e.status === 'ready'));
+      await hostDoes('next');
+    } else if (phase === 'guess') {
+      pictures += 1;
+      const author = letter(view.entries.find((e) => e.character === view.answer).playerId);
+      await hostDoes('reveal');
+      for (const w of who.filter((o) => o !== author)) await phoneDoes(w, { type: 'rate', value: 4 });
+      view = await fresh();
+    } else await hostDoes('next');
+  }
+  assert.ok(restarted);
+  assert.equal(pictures, 12); // one cycle for twelve
+  for (const [stream] of pages) await stream.until((v) => v.phase === 'final');
+  const all = hostViews.flat();
+  for (const [stream, playerId, w] of seen) for (const v of stream.views) assertNoLeak(v, all, playerId, w);
+});

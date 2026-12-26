@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, dispatch, GameError } from '../src/game.js';
+import { createGame, cycleChoice, dispatch, GameError } from '../src/game.js';
 import { ctx, play } from './helpers.js';
 
 const NAMES = ['Аня', 'Миша', 'Оля', 'Петя'];
@@ -271,4 +271,69 @@ test('a new game clears Round 3 and draws a new deck', () => {
   assert.notDeepEqual(fresh.r3.deck, s.r3.deck);
   assert.deepEqual(fresh.r3.entries, []);
   assert.equal(fresh.r3.cycle, 0);
+});
+
+const crowd = (n) => {
+  const c = { ...ctx, tasks: { ...ctx.tasks, characters: Array.from({ length: 30 }, (_, i) => ({ name: `Герой-${i}`, from: 'x' })) } };
+  const run = (s, ...actions) => actions.reduce((state, a) => dispatch(state, { step: state.step, ...a }, c), s);
+  const joins = Array.from({ length: n }, (_, i) => ({ type: 'join', name: `Игрок ${i}`, token: `t${i}` }));
+  return { c, run, lobby: run(createGame(c), ...joins) };
+};
+const toFirstWriting = (run, s) => {
+  let state = run(s, { type: 'start' });
+  while (state.phase !== 'write') state = state.phase === 'intro' ? run(state, next) : run(state, reveal, next);
+  return state;
+};
+// Every character handed out from here to the break.
+function dealt(run, state) {
+  let s = state;
+  const given = [];
+  while (s.phase === 'write') {
+    given.push(...s.r3.entries.map((e) => e.character));
+    s = run(s, timeUp, next);
+  }
+  assert.equal(s.phase, 'break');
+  return given;
+}
+
+test('cycles follow the number of players and every character is dealt once', () => {
+  for (const [players, cycles] of [[1, 3], [4, 3], [5, 2], [8, 2], [9, 1], [12, 1]]) {
+    const { run, lobby } = crowd(players);
+    const s = toFirstWriting(run, lobby);
+    assert.equal(s.r3.cycles, cycles, `${players} players`);
+    const given = dealt(run, s);
+    assert.equal(given.length, players * cycles);
+    assert.equal(new Set(given).size, given.length);
+  }
+});
+
+test('the 13th player is refused', () => {
+  const { run, lobby } = crowd(12);
+  assert.throws(() => run(lobby, { type: 'join', name: 'Лишний', token: 'x' }), /Все 12 мест заняты/);
+});
+
+test('the host sets the cycles in the lobby, within the character list', () => {
+  const set = (value) => ({ type: 'setCycles', value });
+  const { c, run, lobby } = crowd(10);
+  for (const value of [0, 4, 1.5, '2', undefined]) assert.throws(() => run(lobby, set(value)), GameError);
+  const three = run(lobby, set(3));
+  assert.equal(cycleChoice(three, c).value, 3);
+  // Two more join: 36 characters are needed, so it drops to 2 and keeps the choice.
+  const twelve = run(three, ...['a', 'b'].map((name) => ({ type: 'join', name, token: name })));
+  assert.deepEqual(cycleChoice(twelve, c), { chosen: 3, suggested: 1, max: 2, value: 2, characters: 30 });
+  assert.throws(() => run(twelve, set(3)), /not enough characters/);
+  const started = toFirstWriting(run, twelve);
+  assert.equal(started.r3.cycles, 2);
+  assert.throws(() => run(started, set(1)), GameError);
+  assert.equal(run(started, { type: 'newGame' }).cycles, 3);
+});
+
+test('a game saved before cycles could be chosen goes on in fours', () => {
+  const { run, lobby } = crowd(2);
+  const s = toFirstWriting(run, lobby);
+  delete s.cycles;
+  s.r3 = { ...s.r3, deck: Array.from({ length: 12 }, (_, i) => i) };
+  delete s.r3.cycles;
+  s.r3.entries.forEach((e, i) => { e.character = i; });
+  assert.deepEqual(dealt(run, s), [0, 1, 4, 5, 8, 9]);
 });

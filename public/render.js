@@ -67,14 +67,38 @@ const nameLines = (name) => {
 };
 const longName = (name) => ([...name].length > 7 ? ' long' : '');
 
-// Colours follow join order: red, gold, green, white (classes c0 to c3).
+// Colours follow join order: red, gold, green, white (c0 to c3); players 5-8 add stripes, 9-12 a dotted ring.
+const look = (i) => `c${i % 4}${['', ' p1', ' p2'][Math.floor(i / 4)]}`;
+const lookOf = (v, id) => look(v.players.findIndex((p) => p.id === id));
+const crowd = (v) => v.players.length > 4;
+
 const baubles = (players, ticks = false) => players.map((p, i) => `<div class="ball c${i} b${i}${longName(p.name)}"><b>${ticks ? '✓' : p.score}</b><span>${nameLines(p.name)}</span></div>`).join('');
 
 // --- Shared screen ---
 
+const SEATS = 12; // as MAX_PLAYERS in src/game.js, which this file cannot import
+
 const nameOf = (v, id) => v.players.find((p) => p.id === id)?.name ?? '';
 const names = (v, ids) => list.format(ids.map((id) => nameOf(v, id)));
-const top = (v, title, sub, ticks) => `${baubles(v.players, ticks)}<h3>${title}</h3><p class="sub">${sub}</p>`;
+// Five or more players hang in one row that also says who answers, who is out and who is done.
+function row(v, ticks) {
+  const buzzing = ['question', 'guess', 'tie'].includes(v.phase);
+  return `<div class="strip${v.players.length > 7 ? ' many' : ''}">${v.players.map((p, i) => {
+    let [state, mark] = ['', ticks ? '✓' : p.score];
+    // The describer cannot rate, so keeps the score instead of looking late.
+    if (v.phase === 'write' || (v.phase === 'rate' && p.id !== v.reveal.authorId)) {
+      [state, mark] = v.finished.includes(p.id) ? ['', '✓'] : [' wait', '…'];
+    } else if (v.buzzedBy === p.id) state = ' lit';
+    else if ((buzzing && v.out.includes(p.id)) || (v.eligible && !v.eligible.includes(p.id))) state = ' dim';
+    return `<div class="o${state}"><div class="ob ${look(i)}"><b>${mark}</b></div><span>${nameLines(p.name)}</span></div>`;
+  }).join('')}</div>`;
+}
+const hang = (v, ticks) => (crowd(v) ? row(v, ticks) : baubles(v.players, ticks));
+const top = (v, title, sub, ticks) => {
+  const head = `<h3>${title}</h3><p class="sub">${sub}</p>`;
+  return hang(v, ticks) + (crowd(v) ? `<div class="hd">${head}</div>` : head);
+};
+const doneOf = (v, total) => `Готово: ${v.finished.length} из ${total}`;
 const buzzTag = (v) => (v.buzzedBy ? `<div class="tag">Отвечает ${esc(nameOf(v, v.buzzedBy))}</div>` : '');
 const hintTag = (v) => (v.hint ? `<div class="tag gold">Подсказка: ${esc(v.hint)}</div>` : '');
 // The tie-breaker decides first place and adds no point.
@@ -85,7 +109,8 @@ const stack = (cls, ...parts) => `<div class="stack ${cls}">${parts.join('')}</d
 const answerLine = (text) => `<p class="answer">${esc(text)}</p>`;
 const stamp = (id, cls) => `<div class="stamp ${cls}"><img src="/pic/${esc(id)}" alt="Картинка" decoding="sync"></div>`;
 const counter = (v, word) => `Раунд ${v.round + 1}. ${word} ${v.item + 1} из ${v.itemCount}`;
-const cycle = (v) => `Раунд 3. Круг ${v.cycle + 1} из 3`;
+const cycle = (v) => `Раунд 3. Круг ${v.cycle + 1} из ${v.cycles}`;
+const rounds = (n) => `${n} ${{ one: 'круг', few: 'круга' }[plural.select(n)] ?? 'кругов'}`;
 
 function emojiTask(v, title, sub) {
   const card = `<div class="card emojis">${esc(v.task.emojis)}</div>`;
@@ -107,7 +132,7 @@ const INTROS = [
     'Узнаёшь героя — жми «Знаю!» и называй его вслух.',
     'Верно — 1 очко. Ошибка — пропускаешь эту картинку.',
   ] },
-  { title: 'Опиши персонажа', volume: '3 круга', rules: [
+  { title: 'Опиши персонажа', rules: [
     'На телефоне появится тайный персонаж. За 20 секунд опиши его, не называя имя и фильм.',
     'ИИ нарисует картинки по описаниям. Угадывай чужих персонажей: верный ответ — 1 очко.',
     'Потом все, кроме автора, оценят сходство от 1 до 5. Автор получит среднюю оценку.',
@@ -127,14 +152,14 @@ const roundOf = (v) => `Раунд ${v.round + 1} из 5`;
 
 function intro(v) {
   const { title, volume, rules } = INTROS[v.round];
-  return top(v, title, `${roundOf(v)}. ${volume}`)
+  return top(v, title, `${roundOf(v)}. ${volume ?? rounds(v.cycles)}`)
     + stack('truth', ...rules.map((text, i) => `<div class="card line"><b>${i + 1}</b><span>${text}</span></div>`));
 }
 
 // Round 2 has its own layout: option A of the look-and-feel mockup.
 function humansTask(v) {
   const asked = v.phase === 'question';
-  return `<div class="r2">${baubles(v.players)}${stamp(v.task.picture, 'big')}<h3>Кто это?</h3><p class="sub">${counter(v, 'Картинка')}</p>${
+  return `<div class="r2">${hang(v)}${stamp(v.task.picture, 'big')}<h3>Кто это?</h3><p class="sub">${counter(v, 'Картинка')}</p>${
     stack('side', ...(asked ? [buzzTag(v), hintTag(v)] : [answerLine(v.answer), verdict(v)]))}</div>`;
 }
 
@@ -159,7 +184,9 @@ function truthTask(v) {
 const SPEED = { 0: (v) => emojiTask(v, 'Эмодзи-шифр', counter(v, 'Вопрос')), 1: humansTask, 3: descriptionTask, 4: truthTask };
 const speed = (v) => SPEED[v.round](v);
 
-const tie = (v) => emojiTask(v, 'Решающий вопрос', esc(names(v, v.eligible)));
+// A long list of names would not fit; the row already shows who plays.
+const tied = (v) => (v.eligible.length > 3 ? `Играют ${v.eligible.length} из ${v.players.length}` : `Играют: ${esc(names(v, v.eligible))}`);
+const tie = (v) => emojiTask(v, 'Решающий вопрос', crowd(v) ? tied(v) : esc(names(v, v.eligible)));
 
 // Picture reveal: the character, what was written, and who wrote it.
 function revealed(v, ...below) {
@@ -182,41 +209,61 @@ function final(v) {
   const places = v.players.map((p, i) => ({ ...p, i, rank: rank(p) }))
     .sort((a, b) => a.rank - b.rank || b.score - a.score);
   const title = `${v.winners.length > 1 ? 'Побеждают' : 'Побеждает'} ${names(v, v.winners)}!`;
-  const size = title.length > 50 ? ' longest' : title.length > 30 ? ' longer' : title.length > 18 ? ' long' : '';
-  return `<h3 class="champion${size}">${esc(title)}</h3><div class="places">${
+  const size = title.length > 100 ? ' huge' : title.length > 50 ? ' longest' : title.length > 30 ? ' longer' : title.length > 18 ? ' long' : '';
+  const heading = `<h3 class="champion${size}">${esc(title)}</h3>`;
+  if (crowd(v)) return `<div class="podium">${heading}${podium(v, places)}</div>`;
+  return `${heading}<div class="places">${
     places.map((p) => `<div class="place c${p.i}${longName(p.name)}" style="--z:${PLACE_SIZES[p.rank]}"><b>${p.score}</b><span>${nameLines(p.name)}</span></div>`).join('')
   }</div><p class="centre farewell">С наступающим!</p>`;
 }
 
+// Five or more: the first three (or four and more winners) on top, everyone else in rows.
+function podium(v, places) {
+  const all = v.winners.length > 3;
+  const lead = places.slice(0, all ? v.winners.length : 3);
+  if (v.winners.length === 1) [lead[0], lead[1]] = [lead[1], lead[0]]; // the winner stands in the middle
+  const rest = places.slice(lead.length);
+  const bauble = (p) => `<div class="ob ${look(p.i)}"><b>${p.score}</b></div>`;
+  return `<div class="pod${all ? ' all' : ''}">${lead.map((p) => `<div class="o${p.rank || all ? '' : ' w'}">${bauble(p)}<span><em>${p.rank + 1}</em> ${all ? nameLines(p.name) : esc(p.name)}</span></div>`).join('')}</div><div class="rest">${
+    rest.map((p) => `<div class="o">${bauble(p)}<span><em>${p.rank + 1}</em> ${esc(p.name)}</span></div>`).join('')}</div>`;
+}
+
 const SCREENS = {
   lobby: (v) => `${top(v, 'Merry Christmas!', 'Новогодняя викторина', true)}<div class="card qr"><img src="/qr.svg" alt="QR-код для входа"></div><p class="invite">Наведи камеру<br>и заходи в игру</p><p class="wifi">Телефон должен быть в домашнем Wi-Fi</p><div class="tag ready">${
-    v.players.length === 4 ? 'Все в сборе!' : `Ждём игроков: ${v.players.length} из 4`}</div>`,
+    v.players.length === 0 ? 'Ждём игроков' : v.players.length === SEATS ? `Все ${SEATS} мест заняты` : `В игре: ${v.players.length}. Есть ещё места`}</div>`,
   intro,
   question: speed,
   answer: speed,
   write: (v) => {
     const left = Math.ceil(v.msLeft / 1000);
     return `${top(v, 'Опиши персонажа', cycle(v))}<div class="card timer"><b data-countdown>${left}</b><span data-seconds>${seconds(left)}</span></div>${
-      v.finished.length ? `<p class="centre done">Готово: ${esc(v.finished.map((id) => nameOf(v, id)).join(', '))}</p>` : ''}`;
+      crowd(v) ? `<p class="centre done">${doneOf(v, v.players.length)}</p>`
+        : v.finished.length ? `<p class="centre done">Готово: ${esc(v.finished.map((id) => nameOf(v, id)).join(', '))}</p>` : ''}`;
   },
   draw: (v) => `${top(v, 'ИИ рисует…', cycle(v))}<div class="card easel${v.drawing ? ' busy' : ''}"><i>❄</i><i>❄</i><i>❄</i></div><p class="centre status">${v.drawing ? 'Снежная мастерская за работой' : 'Картинки готовы!'}</p>`,
   guess: (v) => `${top(v, 'Кого описали?', counter({ ...v, round: 2 }, 'Картинка'))}${stamp(v.task.picture, '')}<p class="ask-who">Кто узнает<br>персонажа?</p><div class="buzz-guess">${buzzTag(v)}</div>`,
-  rate: (v) => revealed(v, verdict(v), v.finished.length ? `<div class="tag info">Оценили: ${esc(v.finished.map((id) => nameOf(v, id)).join(', '))}</div>` : ''),
-  rated: (v) => revealed(v, verdict(v), `<div class="tag gold">${esc(nameOf(v, v.reveal.authorId))}: +${points(v.reveal.points)}</div>`),
+  rate: (v) => revealed(v, verdict(v), crowd(v) ? `<div class="tag info">${doneOf(v, v.players.length - 1)}</div>`
+    : v.finished.length ? `<div class="tag info">Оценили: ${esc(v.finished.map((id) => nameOf(v, id)).join(', '))}</div>` : ''),
+  // Alone, nobody was there to guess, so there is no verdict.
+  rated: (v) => revealed(v, v.players.length === 1 ? '' : verdict(v), `<div class="tag gold">${esc(nameOf(v, v.reveal.authorId))}: +${points(v.reveal.points)}</div>`),
   break: (v) => `${top(v, 'Антракт!', 'Впереди ещё два раунда')}<p class="centre olivier">Пора за оливье</p><p class="centre come-back">Продолжим, когда все вернутся к столу</p>`,
   tie,
   tieAnswer: tie,
   final,
 };
 
-export const screenHtml = (view) => SCREENS[view.phase](view);
+export const screenHtml = (view) => {
+  const html = SCREENS[view.phase](view);
+  return crowd(view) ? `<div class="crowd">${html}</div>` : html;
+};
 
 // --- Phone page ---
 
 const PLACES = ['Первое место!', 'Второе место', 'Третье место', 'Четвёртое место'];
 
 // data-status is read out by the page's live region.
-const header = (me) => `<header><p class="ph-name">${esc(me.name)}</p><p class="ph-score">${points(me.score)}</p></header>`;
+const myBauble = (v, mark) => `<div class="ob ${lookOf(v, v.me.id)}" aria-hidden="true"><b>${mark}</b></div>`;
+const header = (v) => `<header class="ph-head">${myBauble(v, v.me.score)}<div><p class="ph-name">${esc(v.me.name)}</p><p class="ph-score">${points(v.me.score)}</p></div></header>`;
 const foot = (text) => `<p class="ft">${text}</p>`;
 const bigTitle = (text) => `<h1 class="ph-big" data-status>${text}</h1>`;
 const picture = (v) => `<img class="ph-pic" src="/pic/${esc(v.task.picture)}" alt="Картинка">`;
@@ -233,7 +280,7 @@ function newcomer(v) {
 function buzzScreen(v) {
   const { me } = v;
   if (v.phase === 'tie' && !v.eligible.includes(me.id)) {
-    return `${header(me)}${bigTitle('Решающий вопрос')}${foot(`Играют: ${esc(names(v, v.eligible))}`)}`;
+    return `${header(v)}${bigTitle('Решающий вопрос')}${foot(tied(v))}`;
   }
   let [cls, label, hint] = ['off', 'Подожди', ''];
   if (me.isAuthor) [label, hint] = ['Это твоя картинка', 'Не подсказывай!'];
@@ -242,12 +289,16 @@ function buzzScreen(v) {
   else if (v.buzzedBy) label = `Отвечает ${esc(nameOf(v, v.buzzedBy))}`;
   else if (me.canBuzz) [cls, label, hint] = ['on', 'Знаю!', 'Жми, если знаешь'];
   // data-step makes each question a new button, and tells the server which one was tapped.
-  return `${header(me)}<button type="button" class="bz ${cls}" data-status data-step="${v.step}"${cls === 'on' ? '' : ' disabled'}>${label}</button>${foot(hint)}`;
+  return `${header(v)}<button type="button" class="bz ${cls}" data-status data-step="${v.step}"${cls === 'on' ? '' : ' disabled'}>${label}</button>${foot(hint)}`;
 }
 
 function phoneAnswer(v) {
   const truth = v.round === 4 && v.phase === 'answer';
-  return `${header(v.me)}<div class="ph-answer" data-status><p>${truth ? `Выдумка — номер ${v.answer.invented + 1}` : `Ответ: ${esc(v.answer)}`}</p>${
+  if (v.solvedBy === v.me.id) {
+    return `${header(v)}<div class="got" data-status><p class="answer">${truth ? `Выдумка&nbsp;— номер ${v.answer.invented + 1}` : esc(v.answer)}</p><p class="ph-title">Верно!${v.phase === 'tieAnswer' ? '' : ' +1'}</p></div>${
+      truth ? `<p class="ph-note">${esc(v.answer.note)}</p>` : ''}${foot('Смотри на большой экран')}`;
+  }
+  return `${header(v)}<div class="ph-answer" data-status><p>${truth ? `Выдумка — номер ${v.answer.invented + 1}` : `Ответ: ${esc(v.answer)}`}</p>${
     truth ? `<p class="ph-note">${esc(v.answer.note)}</p>` : ''}</div>${verdict(v, v.phase === 'tieAnswer' ? '' : undefined)}`;
 }
 
@@ -271,23 +322,23 @@ function rating(v) {
 function rated(v) {
   const { authorId, name, points: earned } = v.reveal;
   const who = authorId === v.me.id ? 'Тебе' : esc(nameOf(v, authorId));
-  return `${header(v.me)}<div class="ph-answer"><p>${esc(name)}</p></div>${bigTitle(`${who}: +${points(earned)}`)}${foot('Смотри на большой экран')}`;
+  return `${header(v)}<div class="ph-answer"><p>${esc(name)}</p></div>${bigTitle(`${who}: +${points(earned)}`)}${foot('Смотри на большой экран')}`;
 }
 
 const PHONE = {
-  lobby: (v) => `${header(v.me)}${bigTitle('Ты в игре!')}<p class="ph-note">Отключи автоблокировку экрана, чтобы телефон не заснул</p>${foot('Ждём остальных. Смотри на большой экран')}`,
-  intro: (v) => `${header(v.me)}<p class="ph-score">${roundOf(v)}</p>${bigTitle(INTROS[v.round].title)}${foot('Правила — на большом экране')}`,
+  lobby: (v) => `<div class="mine-big">${myBauble(v, '✓')}<p class="ph-name">${esc(v.me.name)}</p></div>${bigTitle('Ты в игре!')}<p class="ph-score">Это твой шар на большом экране</p><p class="ph-note">Отключи автоблокировку экрана, чтобы телефон не заснул</p>${foot('Ждём остальных. Смотри на большой экран')}`,
+  intro: (v) => `${header(v)}<p class="ph-score">${roundOf(v)}</p>${bigTitle(INTROS[v.round].title)}${foot('Правила — на большом экране')}`,
   question: buzzScreen,
   guess: buzzScreen,
   tie: buzzScreen,
   answer: phoneAnswer,
   tieAnswer: phoneAnswer,
   write: writing,
-  draw: (v) => `${header(v.me)}${v.me.empty ? `${bigTitle('В этот раз без картинки')}<p class="ph-note">Описание осталось пустым</p>` : bigTitle(v.drawing ? 'ИИ рисует…' : 'Картинки готовы!')}${foot('Смотри на большой экран')}`,
+  draw: (v) => `${header(v)}${v.me.empty ? `${bigTitle('В этот раз без картинки')}<p class="ph-note">Описание осталось пустым</p>` : bigTitle(v.drawing ? 'ИИ рисует…' : 'Картинки готовы!')}${foot('Смотри на большой экран')}`,
   rate: rating,
   rated,
-  break: (v) => `${header(v.me)}${bigTitle('Антракт!')}${foot('Не закрывай страницу')}`,
-  final: (v) => `<p class="ph-name">${esc(v.me.name)}</p>${bigTitle(PLACES[v.me.place - 1])}<p class="ph-score">${points(v.me.score)}</p>${foot('Merry Christmas!')}`,
+  break: (v) => `${header(v)}${bigTitle('Антракт!')}${foot('Не закрывай страницу')}`,
+  final: (v) => `<div class="mine-big">${myBauble(v, v.me.score)}<p class="ph-name">${esc(v.me.name)}</p></div>${bigTitle(PLACES[v.me.place - 1] ?? `${v.me.place}-е место`)}<p class="ph-score">из ${v.players.length} ${plural.select(v.players.length) === 'one' ? 'игрока' : 'игроков'}<span class="sr-only">, ${points(v.me.score)}</span></p>${foot('Merry Christmas!')}`,
 };
 
 export const phoneHtml = (view) => (view.me ? PHONE[view.phase](view) : newcomer(view));
@@ -317,7 +368,9 @@ function hostTask(v) {
 
 function entryList(v) {
   if (!v.entries) return '';
-  return `<ul class="entries">${v.entries.map((e) => {
+  // While drawing, failed pictures come first, so Try again and Skip are not buried among 12.
+  const entries = v.phase === 'draw' ? [...v.entries].sort((a, b) => (b.status === 'failed') - (a.status === 'failed')) : v.entries;
+  return `<ul class="entries">${entries.map((e) => {
     const status = v.phase === 'write' ? (e.submitted ? 'sent' : 'writing…') : STATUS[e.status];
     const failed = v.phase === 'draw' && e.status === 'failed';
     return `<li><p><b>${esc(nameOf(v, e.playerId))}</b> · <span lang="ru">${esc(e.character)}</span> · <em>${status}</em></p><p class="said" lang="ru">${esc(e.text)}</p>${
@@ -325,9 +378,24 @@ function entryList(v) {
   }).join('')}</ul>`;
 }
 
+const PICTURE_COST = 0.03;
+const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function cycleSetup(v) {
+  const { chosen, suggested, max, value, characters } = v.setup;
+  const players = v.players.length;
+  const needs = (n) => `${count(n, 'cycle')} need${n === 1 ? 's' : ''} ${n * players} characters; the list has ${characters}.`;
+  let note = chosen === null ? `Suggested for ${count(players, 'player')}.` : `Your choice. Suggested: ${suggested}.`;
+  if (chosen > max) note = `Lowered from ${chosen} to ${value}: ${needs(chosen)}`;
+  else if (max < 3) note += ` ${needs(max + 1)}`;
+  return `<h2>Round 3 cycles</h2><p>How many times each player describes a character</p><div class="seg" role="group" aria-label="Round 3 cycles">${
+    [1, 2, 3].map((n) => `<button type="button" data-act="setCycles" data-value="${n}" aria-pressed="${n === value}"${n > max ? ' disabled' : ''}>${n}</button>`).join('')
+  }</div><p><b>${count(players * value, 'picture')}</b>, about $${(players * value * PICTURE_COST).toFixed(2)}</p><p>${note}</p>`;
+}
+
 function hostLobby(v) {
-  return `<p>Phones open <b>${esc(v.phoneUrl)}</b></p><img class="join-qr" src="/qr.svg" alt="QR code of the phone address"><p>Joined: ${
-    v.players.length ? v.players.map((p) => esc(p.name)).join(', ') : 'nobody yet'}</p>`;
+  // The cycles come before the QR code, so they are seen without scrolling before Start.
+  return `<p>Joined: <b>${v.players.length} of ${SEATS}</b></p>${cycleSetup(v)}<p>Phones open <b>${esc(v.phoneUrl)}</b></p><img class="join-qr" src="/qr.svg" alt="QR code of the phone address">`;
 }
 
 function hostBody(v) {
@@ -399,7 +467,7 @@ function hostTitle(v) {
   if (v.phase === 'break') return 'Break';
   if (v.phase === 'tie' || v.phase === 'tieAnswer') return 'Tie-breaker';
   const number = v.itemCount ? `, ${v.round === 2 ? 'picture' : 'question'} ${v.item + 1} of ${v.itemCount}` : '';
-  return `Round ${v.round + 1} of 5: ${ROUND_NAMES[v.round]}${v.cycle === null ? '' : `, cycle ${v.cycle + 1} of 3`}${number}`;
+  return `Round ${v.round + 1} of 5: ${ROUND_NAMES[v.round]}${v.cycle === null ? '' : `, cycle ${v.cycle + 1} of ${v.cycles}`}${number}`;
 }
 
 export const hostHtml = (v) => `<section class="play"><h1>${hostTitle(v)}</h1>${hostBody(v)}</section>${scores(v)}${actionBar(v)}`;

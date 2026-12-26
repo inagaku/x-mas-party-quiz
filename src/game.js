@@ -11,7 +11,8 @@ const fail = (message) => {
 // Task list behind each speed round; round 2 has none.
 export const SPEED_ROUNDS = ['emoji', 'humans', null, 'descriptions', 'truth'];
 const HINT_ROUNDS = [0, 1, 3];
-export const CYCLES = 3;
+export const CYCLES = 3; // the most; also what a save without its own number was dealt for
+export const MAX_PLAYERS = 12;
 export const WRITE_MS = 20000;
 const TEXT_LIMIT = 500;
 const FALLBACK_POINTS = 3; // skipped picture, or nobody rated
@@ -22,7 +23,7 @@ const STEPPED = [
 
 // The host page is English; these refusals can reach both the host and players.
 const HOST_ACTIONS = [
-  'start', 'correct', 'wrong', 'hint', 'reveal', 'next', 'closeRating',
+  'start', 'setCycles', 'correct', 'wrong', 'hint', 'reveal', 'next', 'closeRating',
   'retryPicture', 'skipPicture', 'adjust', 'freeSeat', 'newGame',
 ];
 const FOR_HOST = {
@@ -43,6 +44,7 @@ export function createGame(ctx) {
     players: [],
     q: freshQuestion(0, []),
     r3: null,
+    cycles: null, // the host's choice; null follows the suggestion
     pics: Object.fromEntries(ctx.tasks.humans.map(({ file }) => [randomId(ctx), file])),
     tieWinner: null,
   };
@@ -59,6 +61,16 @@ export function dispatch(state, action, ctx) {
     if (HOST_ACTIONS.includes(action.type)) error.message = FOR_HOST[error.message] ?? error.message;
     throw error;
   }
+}
+
+// Round 3 length for the players in the lobby: never more than the character list can fill.
+export function cycleChoice({ players, cycles }, ctx) {
+  const count = players.length;
+  const characters = ctx.tasks.characters.length;
+  const chosen = cycles ?? null;
+  const suggested = count > 8 ? 1 : count > 4 ? 2 : 3;
+  const max = count ? Math.min(CYCLES, Math.floor(characters / count)) : CYCLES;
+  return { chosen, suggested, max, value: Math.min(chosen ?? suggested, max), characters };
 }
 
 export function winners({ players, tieWinner }) {
@@ -109,9 +121,10 @@ function shuffle(items, ctx) {
 const entryOf = (s, playerId) => s.r3.entries.find((e) => e.playerId === playerId) ?? fail('Игрок не найден');
 
 function startWriting(s, ctx) {
-  const { deck, cycle } = s.r3;
+  const { deck, cycle, cycles = CYCLES } = s.r3;
+  const stride = deck.length / cycles;
   s.r3.entries = s.players.map((p, i) => ({
-    playerId: p.id, character: deck[cycle * 4 + i], text: '', submitted: false,
+    playerId: p.id, character: deck[cycle * stride + i], text: '', submitted: false,
     status: 'pending', picture: null, ratings: {}, points: null,
   }));
   s.r3.order = [];
@@ -131,13 +144,18 @@ function endWriting(s) {
 
 function openGuess(s, ctx) {
   s.r3.current = s.r3.order[s.item];
+  // Alone, there is nobody to guess or rate: the picture opens with the points already given.
+  if (s.players.length === 1) {
+    award(s, entryOf(s, s.r3.current), FALLBACK_POINTS);
+    return openQuestion(s, ctx, [], 'rated');
+  }
   openQuestion(s, ctx, s.players.map((p) => p.id).filter((id) => id !== s.r3.current), 'guess');
 }
 
 function endCycle(s, ctx) {
   s.r3.current = null;
   s.item = 0;
-  if (s.r3.cycle + 1 < CYCLES) {
+  if (s.r3.cycle + 1 < (s.r3.cycles ?? CYCLES)) {
     s.r3.cycle += 1;
     startWriting(s, ctx);
   } else {
@@ -187,7 +205,7 @@ const ACTIONS = {
     if (!clean) fail('Введите имя');
     if ([...clean].length > 12) fail('Имя слишком длинное: не больше 12 символов');
     if (s.players.some((p) => p.name.toLowerCase() === clean.toLowerCase())) fail('Это имя уже занято');
-    if (s.players.length >= 4) fail('Все четыре места заняты');
+    if (s.players.length >= MAX_PLAYERS) fail(`Все ${MAX_PLAYERS} мест заняты`);
     checkToken(s, token);
     s.players.push({ id: randomId(ctx), name: clean, score: 0, token });
   },
@@ -206,11 +224,19 @@ const ACTIONS = {
     else player.token = null;
   },
 
+  setCycles(s, { value }, ctx) {
+    expectPhase(s, 'lobby');
+    if (!Number.isInteger(value) || value < 1 || value > CYCLES) fail('Choose 1, 2 or 3 cycles');
+    if (s.players.length * value > ctx.tasks.characters.length) fail('There are not enough characters for that many cycles');
+    s.cycles = value;
+  },
+
   start(s, _action, ctx) {
     expectPhase(s, 'lobby');
     if (!s.players.length) fail('Nobody has joined yet');
-    const deck = shuffle(ctx.tasks.characters.keys(), ctx).slice(0, 4 * CYCLES);
-    s.r3 = { deck, cycle: 0, deadline: 0, order: [], current: null, entries: [] };
+    const cycles = cycleChoice(s, ctx).value;
+    const deck = shuffle(ctx.tasks.characters.keys(), ctx).slice(0, s.players.length * cycles);
+    s.r3 = { deck, cycles, cycle: 0, deadline: 0, order: [], current: null, entries: [] };
     enter(s, 'intro');
   },
 

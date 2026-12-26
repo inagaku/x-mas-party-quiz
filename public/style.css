@@ -19,6 +19,12 @@ body.host{--sky:#1c5f9c;--deep:#174e80}
 .c1{background:var(--gold);color:#3a2500}
 .c2{background:var(--green);color:#fff}
 .c3{background:#fff;color:var(--deep)}
+/* a player's ornament in the crowded row, the final and the phone; p1 and p2 tell 12 apart with 4 colours */
+.ob{position:relative;flex:none;display:grid;place-items:center;border-radius:50%;box-shadow:0 0 0 .28cqw #f3d27a}
+.ob b{position:relative;font-weight:800;line-height:1}
+.c0,.c2{--pt:#f3d27a}.c1,.c3{--pt:#c5202b}
+.ob.p1{background-image:linear-gradient(#0000 13%,var(--pt) 13% 21%,#0000 21% 79%,var(--pt) 79% 87%,#0000 87%)}
+.ob.p2:after{content:"";position:absolute;inset:6%;border:.4cqw dotted var(--pt);border-radius:50%}
 .tag{background:#fff;color:var(--red);font-weight:800;font-size:2.5cqw;line-height:1.3;padding:.8cqw 1.9cqw;border-radius:.5cqw;max-width:100%;overflow-wrap:anywhere}
 .tag.gold{background:var(--gold);color:#3a2500;font-size:2.2cqw}
 .tag.green{background:var(--green);color:#fff}
@@ -151,6 +157,79 @@ body.screen{height:100vh;height:100dvh;overflow:hidden;display:grid;place-items:
 .place.long{font-size:calc(var(--z) * .125cqw);line-height:1.15}
 .farewell{top:37.4cqw;font-size:2.6cqw;font-weight:600}
 
+/* five or more players: one row of ornaments, and everything else starts lower */
+.strip{position:absolute;left:5cqw;right:5cqw;top:0;display:flex;justify-content:center;gap:2.4cqw}
+.strip.many{gap:0;justify-content:space-between}
+.strip .o{width:8.4cqw;text-align:center;font-weight:600;font-size:1.6cqw;line-height:1.1;overflow-wrap:anywhere}
+.strip.many .o{width:7.4cqw;font-size:1.45cqw}
+.strip .ob{width:6.2cqw;height:6.2cqw;margin:3.4cqw auto .7cqw}
+.strip.many .ob{width:5.4cqw;height:5.4cqw}
+.strip .o:nth-child(even) .ob{margin-top:4cqw}
+.strip .ob:before{content:"";position:absolute;bottom:100%;left:50%;width:.2cqw;height:6cqw;background:#f3d27a}
+.strip .ob b{font-size:2.9cqw}
+.strip .wait .ob{opacity:.5}
+.strip .dim .ob{opacity:.4}
+.strip .dim span{opacity:.75;text-decoration:line-through}
+.strip .lit .ob{box-shadow:0 0 0 .28cqw #f3d27a,0 0 0 .75cqw #fff}
+.strip .lit span{display:inline-block;background:#fff;color:var(--red);border-radius:.4cqw;padding:.1cqw .4cqw;font-weight:800}
+.hd{position:absolute;left:8cqw;right:6cqw;top:13.6cqw;display:flex;align-items:baseline;gap:2.4cqw}
+#view .hd h3,#view .hd .sub{position:static;max-width:none}
+#view .hd h3{font-size:4.6cqw;line-height:1.2}
+.crowd .ask,.crowd .text-ask,.crowd .truth{top:20cqw}
+.crowd .emojis{height:14cqw;line-height:14cqw;font-size:8.6cqw}
+.crowd .solved,.crowd .solved-truth{top:19.5cqw}
+.crowd .solved .emojis{height:10.5cqw;line-height:10.5cqw;font-size:7cqw}
+.crowd .text{min-height:14cqw}
+.crowd .solved .text{min-height:0}
+.crowd .solved-truth{gap:.6cqw}
+.crowd .solved-truth .line{min-height:5cqw;font-size:1.95cqw}
+.crowd .solved-truth .line b{font-size:3cqw}
+.crowd .note{padding:.7cqw 2.4cqw;font-size:1.8cqw}
+.crowd .r2 .stamp.big{top:17cqw;width:26cqw;height:34cqw}
+#view .crowd .r2 h3{font-size:7.4cqw;left:40cqw;top:17cqw}
+.crowd .r2 .sub{left:40.5cqw;top:26.5cqw}
+.crowd .r2 .side{left:40.5cqw;top:31cqw}
+.crowd .stamp{top:20cqw}
+.crowd .ask-who{top:23cqw}
+.crowd .buzz-guess{top:37cqw}
+.crowd .reveal{left:35cqw;width:59cqw;top:19.5cqw;height:36cqw}
+.crowd .row{flex-wrap:nowrap}
+.crowd .row .tag{font-size:1.9cqw}
+.crowd .timer{top:20.5cqw;height:16cqw}
+.crowd .timer b{font-size:11cqw;line-height:12cqw}
+.crowd .done,.crowd .status{top:38cqw}
+.crowd .easel{top:19.5cqw;height:17cqw}
+.crowd .olivier{top:22cqw}
+.crowd .come-back{top:34cqw}
+.crowd .qr{top:20.5cqw;width:24cqw;height:24cqw}
+.crowd .invite{top:22cqw;left:37cqw}
+.crowd .wifi{top:32.5cqw;left:37cqw}
+.crowd .ready{top:37.5cqw;left:37cqw}
+
+/* final with five or more */
+.podium{position:absolute;left:5cqw;right:5cqw;top:2cqw;display:flex;flex-direction:column;gap:1.6cqw;text-align:center}
+#view .podium .champion{position:static;font-size:6.4cqw;line-height:1.25}
+#view .podium .champion.long{font-size:5.6cqw}
+#view .podium .champion.longer{font-size:4.2cqw}
+#view .podium .champion.longest{font-size:3.2cqw}
+#view .podium .champion.huge{font-size:2.4cqw}
+.pod{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:1cqw 3cqw}
+.pod .o{width:22cqw;font-size:2.4cqw;font-weight:600;line-height:1.2;overflow-wrap:anywhere}
+.pod .ob{width:10cqw;height:10cqw;margin:.4cqw auto 1cqw}
+.pod .ob b{font-size:4.6cqw}
+.pod .o.w{font-size:2.9cqw;font-weight:800}
+.pod .w .ob{width:13cqw;height:13cqw}
+.pod .w .ob b{font-size:6cqw}
+.pod.all{column-gap:1cqw}
+.pod.all .o{width:11cqw;font-size:1.8cqw}
+.pod.all .ob{width:7cqw;height:7cqw}
+.pod.all .ob b{font-size:3.2cqw}
+.podium em{font-style:normal;color:#f3d27a;font-weight:800}
+.rest{display:flex;flex-wrap:wrap;justify-content:center;gap:1cqw 1.4cqw;padding:.4cqw 0}
+.rest .o{display:flex;align-items:center;gap:.8cqw;font-size:1.8cqw;font-weight:600;background:var(--deep);border-radius:4cqw;padding:.5cqw 1.6cqw .5cqw .6cqw}
+.rest .ob{width:4cqw;height:4cqw}
+.rest .ob b{font-size:1.9cqw}
+
 /* phone: sizes are in cqw of the column, as in the mockup */
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .msg:empty{display:none}
@@ -161,6 +240,19 @@ body.phone{min-height:100vh;min-height:100dvh;display:flex;justify-content:cente
 .phone:has(textarea,.rate) .hill{display:none}
 .phone main{container-type:inline-size;width:100%;max-width:430px;display:flex;flex-direction:column;text-align:center;padding:max(5vw,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left))}
 .phone #play{flex:1;display:flex;flex-direction:column;align-items:center;gap:3cqw;overflow-wrap:anywhere}
+.ph-head{display:flex;align-items:center;justify-content:center;gap:4cqw}
+.ph-head>div:last-child{text-align:left;min-width:0}
+.ph-head .ob{width:17cqw;height:17cqw;box-shadow:0 0 0 .8cqw #f3d27a}
+.ph-head .ob b{font-size:8cqw}
+.phone .ob.p2:after{border-width:1.1cqw}
+.mine-big{display:flex;flex-direction:column;align-items:center;gap:3cqw;margin-top:auto}
+.mine-big .ob{width:40cqw;height:40cqw;box-shadow:0 0 0 1.2cqw #f3d27a}
+.mine-big .ob b{font-size:18cqw}
+.mine-big~.ph-big{margin:0}
+.mine-big~.ft{margin-top:auto}
+.got{margin:auto 0;width:100%;display:flex;flex-direction:column;align-items:center;gap:4cqw}
+.got .answer{font-size:8cqw;padding:2cqw 9cqw;clip-path:polygon(0 0,100% 0,calc(100% - 4cqw) 50%,100% 100%,0 100%,4cqw 50%)}
+.got~.ph-note{margin-bottom:auto}
 .ph-name{font-size:8.5cqw;font-weight:800;line-height:1.2}
 .ph-score{font-size:6cqw;font-weight:600;line-height:1.3}
 .ph-title{font:400 12cqw/1.35 Pacifico,cursive;text-wrap:balance}
@@ -172,11 +264,12 @@ body.phone{min-height:100vh;min-height:100dvh;display:flex;justify-content:cente
 .phone button{touch-action:manipulation;cursor:pointer}
 .phone button:disabled{cursor:default}
 .phone :focus-visible{outline:4px solid #fff;outline-offset:3px;box-shadow:0 0 0 9px var(--ink)}
-.bz{flex:none;width:min(78cqw,48dvh);height:min(78cqw,48dvh);border:0;border-radius:50%;margin:auto;padding:6cqw;text-wrap:balance;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-weight:800;font-size:min(9cqw,6dvh);line-height:1.25}
-.bz.on{background:radial-gradient(circle at 32% 28%,#4fae93 0 8%,var(--green) 30%);box-shadow:0 3cqw 0 #04392d;color:#fff;font:400 min(18cqw,11dvh)/1.3 Pacifico,cursive}
-.bz.on:active{transform:translateY(2cqw);box-shadow:0 1cqw 0 #04392d}
+.bz{flex:none;width:min(78cqw,48dvh);height:min(78cqw,48dvh);border:0;border-radius:50%;margin:auto;padding:6cqw 2cqw;text-wrap:balance;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-weight:800;font-size:min(9cqw,6dvh);line-height:1.25}
+/* the gold ring marks the edge: green on red is hard to see */
+.bz.on{background:radial-gradient(circle at 32% 28%,#4fae93 0 8%,var(--green) 30%);box-shadow:0 0 0 1.4cqw #f3d27a,0 4.4cqw 0 #04392d;color:#fff;font:400 min(18cqw,11dvh)/1.3 Pacifico,cursive}
+.bz.on:active{transform:translateY(2cqw);box-shadow:0 0 0 1.4cqw #f3d27a,0 2.4cqw 0 #04392d}
 /* only while the tap is being sent */
-.bz.on:disabled{transform:translateY(2cqw);box-shadow:0 1cqw 0 #04392d;filter:brightness(.8)}
+.bz.on:disabled{transform:translateY(2cqw);box-shadow:0 0 0 1.4cqw #f3d27a,0 2.4cqw 0 #04392d;filter:brightness(.8)}
 /* no connection: the buzzer must not promise to work */
 .phone:has(.offline:not([hidden])) .bz.on{background:#d6c4bd;box-shadow:0 3cqw 0 #8a6f68;color:var(--ink)}
 .phone:has(.bz):has(.offline:not([hidden])) .ft{visibility:hidden}
@@ -218,6 +311,7 @@ body.host{background:#e9edf0;color:var(--ink)}
 .play{border-top:8px solid var(--sky)}
 .host h1{font-size:22px;line-height:1.25;margin-bottom:12px}
 .host h2{font-size:18px}
+.host .play h2{margin-top:16px}
 .host p,.host ol,.host ul{margin-top:10px}
 .host .emoji{font-size:36px}
 .host .said{font-size:19px}
@@ -237,7 +331,9 @@ body.host{background:#e9edf0;color:var(--ink)}
 .host td button{padding:4px 8px;margin-left:4px}
 .host button.yes{background:var(--green);border-color:var(--green);color:#fff}
 .host button.no{background:var(--red);border-color:var(--red);color:#fff}
-.host button.next{background:var(--deep);color:#fff}
+.host button.next,.host button[aria-pressed=true]{background:var(--deep);color:#fff}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.host .seg button{font-size:18px}
 .host button:disabled{opacity:.45;cursor:default}
 .host :focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 .btns{display:flex;flex-wrap:wrap;gap:8px}

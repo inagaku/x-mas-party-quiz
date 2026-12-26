@@ -473,3 +473,29 @@ test('a save with too few characters for Round 3 is set aside, unless Round 3 is
     await stop(again);
   }
 });
+
+test('the host can set the cycles; a phone cannot', async () => {
+  const app = await start();
+  const phone = await join(app, 'Аня');
+  assert.equal((await act(app, 'phone', { type: 'setCycles', value: 1 }, { cookie: phone })).status, 403);
+  await host(app, 'setCycles', { value: 1 });
+  await stop(app);
+  const again = await start({ dataDir: app.dataDir });
+  assert.equal((await view(again, 'host', hostCookie)).setup.value, 1);
+});
+
+test('a save from before cycles could be chosen still opens', async () => {
+  const app = await start();
+  const phones = await toWriting(app);
+  await stop(app);
+  const file = path.join(app.dataDir, 'game.json');
+  const saved = JSON.parse(await readFile(file, 'utf8'));
+  delete saved.cycles;
+  delete saved.r3.cycles;
+  saved.r3.deck = Array.from({ length: 12 }, (_, i) => i);
+  await writeFile(file, JSON.stringify(saved));
+  const again = await start({ dataDir: app.dataDir });
+  const screen = await view(again, 'screen');
+  assert.deepEqual([screen.phase, screen.players.length, screen.cycles], ['write', 2, 3]);
+  assert.equal(phones.length, 2);
+});

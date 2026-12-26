@@ -21,7 +21,7 @@ const EXTENSIONS = { 'image/jpeg': '.jpg', 'image/png': '.png' };
 const ALLOWED = {
   phone: ['join', 'claim', 'buzz', 'describe', 'rate'],
   host: [
-    'start', 'correct', 'wrong', 'hint', 'reveal', 'next', 'closeRating',
+    'start', 'setCycles', 'correct', 'wrong', 'hint', 'reveal', 'next', 'closeRating',
     'retryPicture', 'skipPicture', 'adjust', 'freeSeat', 'newGame',
   ],
 };
@@ -74,7 +74,11 @@ function checkSave(state, ctx) {
     throw new Error('its pictures do not match the tasks');
   }
   // A game that has not finished Round 3 needs a character for every cycle.
-  if (state.r3 && state.round < 3 && state.r3.deck.length !== 4 * CYCLES) throw new Error('it was made for another number of cycles');
+  // A save without its own number of cycles was dealt in fours.
+  if (state.r3 && state.round < 3) {
+    const { deck, cycles } = state.r3;
+    if (deck.length !== (cycles ? cycles * state.players.length : 4 * CYCLES)) throw new Error('its characters do not match its cycles');
+  }
   viewFor(state, { role: 'host' }, ctx);
 }
 
