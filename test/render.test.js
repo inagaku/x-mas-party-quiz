@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { barGuard, esc, hostHtml, phoneHtml, points, screenHtml, seconds } from '../public/render.js';
+import { nextVisitor } from '../public/scene.js';
+import { snowman, snowmanRadius } from '../public/sprites.js';
 
 const NAME = '<b>&"';
 const players = [{ id: 'a', name: NAME, score: 7 }, { id: 'b', name: 'Миша', score: 7 }];
@@ -65,24 +67,33 @@ test('lobby counts the players', () => {
   assert.ok(html('lobby', { players: crowdOf(12) }).includes('Все 12 мест заняты'));
 });
 
-test('five or more players hang in one row; up to four keep the old layout', () => {
-  for (const n of [1, 4]) {
+test('every player stands in one row; the snowman shows who answers, who got it and who is out', () => {
+  for (const n of [1, 4, 5, 8, 12]) {
     const out = html('question', { players: crowdOf(n) });
-    assert.ok(out.includes(`class="ball c${n - 1} b${n - 1} long"`) === false && !out.includes('strip') && !out.includes('crowd'), n);
-    assert.equal(count(out, /class="ball /g), n);
+    assert.equal(count(out, /class="px snowman"/g), n);
+    assert.equal(count(out, /class="board /g), n);
   }
-  for (const n of [5, 8, 9, 12]) {
-    const out = html('question', { players: crowdOf(n), buzzedBy: 'p1', out: ['p2'] });
-    assert.equal(count(out, /class="ob /g), n);
-    assert.equal(out.includes('strip many'), n > 7);
-    assert.equal(count(out, /class="o lit"/g), 1);
-    assert.equal(count(out, /class="o dim"/g), 1);
-  }
-  const twelve = html('question', { players: crowdOf(12) });
-  for (const cls of ['c0"', 'c3"', 'c0 p1"', 'c3 p1"', 'c0 p2"', 'c3 p2"']) assert.ok(twelve.includes(`class="ob ${cls}`), cls);
+  const out = html('question', { players: crowdOf(12), buzzedBy: 'p1', out: ['p2'] });
+  assert.equal(count(out, /class="o lit"/g), 1);
+  assert.equal(count(out, /class="o dim"/g), 1);
+  assert.equal(count(out, /class="eyes"/g), 11, 'the one who is out sleeps');
+  assert.equal(count(html('answer', { players: crowdOf(12), solvedBy: 'p3' }), /class="o win"/g), 1);
 });
 
-test('the crowded row ticks who is done, and never shows the describer as waiting', () => {
+test('snowmen grow with the score, within limits, and all twelve look different', () => {
+  const sizes = [-3, 0, 1, 3, 6, 12, 25, 60, 500].map(snowmanRadius);
+  assert.deepEqual(sizes, [...sizes].sort((a, b) => a - b));
+  assert.equal(sizes[0], sizes[1]);
+  assert.ok(sizes[2] > sizes[1], 'the first point shows');
+  assert.ok(sizes[1] === 7 && sizes.at(-1) === 12);
+  assert.equal(new Set(Array.from({ length: 12 }, (_, i) => snowman(i, 0))).size, 12);
+});
+
+test('the scene never sends the same visitor twice in a row', () => {
+  for (let i = 0; i < 50; i++) assert.equal(nextVisitor('fox', ['fox', 'cat']), 'cat');
+});
+
+test('the row ticks who is done, and never shows the describer as waiting', () => {
   const players = crowdOf(8);
   const write = html('write', { players, finished: ['p0', 'p1'], cycles: 2 });
   assert.equal(count(write, /class="o wait"/g), 6);
@@ -90,24 +101,26 @@ test('the crowded row ticks who is done, and never shows the describer as waitin
   assert.ok(write.includes('Готово: 2 из 8') && write.includes('Круг 1 из 2'));
   const rate = html('rate', { players, finished: ['p0'], reveal: { ...reveal, authorId: 'p7' } });
   assert.equal(count(rate, /class="o wait"/g), 6);
-  assert.ok(rate.includes('<b>7</b></div><span>Игрок 7') && rate.includes('Готово: 1 из 7') && !rate.includes('Оценили'));
+  assert.ok(rate.includes('<b>7</b><span>Игрок 7') && rate.includes('Готово: 1 из 7'));
   const tie = html('tie', { players, eligible: ['p0', 'p1'] });
   assert.equal(count(tie, /class="o dim"/g), 6);
 });
 
-test('final with five or more: three on top, the rest with shared places; many winners all on top', () => {
+test('final: three on the podium, the rest with shared places; many winners all on the podium', () => {
   const players = crowdOf(9).map((p, i) => ({ ...p, score: [9, 7, 7, 5, 5, 3, 2, 1, 0][i] }));
   const out = html('final', { players, winners: ['p0'] });
-  const [pod, rest] = out.split('class="rest"');
-  assert.equal(count(pod, /class="ob /g), 3);
-  assert.equal(count(rest, /class="ob /g), 6);
-  assert.equal(count(rest, /<em>4<\/em>/g), 2);
+  const [pod, rest] = out.split('class="rest ');
+  assert.equal(count(pod, /class="px snowman"/g), 3);
+  assert.equal(count(rest, /class="px snowman"/g), 6);
+  assert.equal(count(rest, /<em>4\.<\/em>/g), 2);
   assert.equal(count(pod, /class="o w"/g), 1);
   const lost = html('final', { players: players.map((p, i) => (i === 1 ? { ...p, score: 9 } : p)), winners: ['p1'] });
-  assert.ok(lost.includes('<em>2</em> Игрок 0'));
+  assert.match(lost, /Игрок 0<\/span><\/div><em class="step s1">2</);
   const all = html('final', { players: crowdOf(12), winners: crowdOf(12).map((p) => p.id) });
   assert.ok(all.includes('class="pod all"') && all.includes('champion huge'));
-  assert.equal(count(all.split('class="rest"')[0], /<em>1<\/em>/g), 12);
+  assert.equal(count(all, /<em class="step s0">1</g), 12);
+  assert.ok(!all.includes('class="rest '));
+  for (const n of [1, 2]) assert.equal(count(html('final', { players: crowdOf(n), winners: ['p0'] }), /class="px snowman"/g), n);
 });
 
 test('round 3 names the real number of cycles', () => {
@@ -255,10 +268,11 @@ test('phone draw, rated, break and final', () => {
   assert.ok(phone('final', { place: 2 }).includes('из 2 игроков<'));
 });
 
-test('phone shows its own bauble, and the ribbon only to whoever got it', () => {
+test('phone shows its own snowman, and the gold sign only to whoever got it', () => {
   const twelve = crowdOf(12).map((p, i) => (i === 9 ? { ...p, id: 'b' } : p));
-  assert.ok(phone('lobby', {}, { players: twelve }).includes('class="ob c1 p2"'));
-  assert.ok(phone('question', {}, { players: twelve }).includes('class="ob c1 p2"'));
+  assert.ok(phone('lobby', {}, { players: twelve }).includes(snowman(9, 5, 'up')));
+  assert.ok(phone('question', {}, { players: twelve }).includes(snowman(9, 5)));
+  assert.ok(phone('question', { isOut: true }, { players: twelve }).includes(snowman(9, 5, 'nap')));
   const mine = phone('answer', {}, { solvedBy: 'b' });
   assert.ok(mine.includes('class="answer"') && mine.includes('Верно! +1') && mine.includes('data-status'));
   assert.ok(!phone('answer', {}, { solvedBy: 'a' }).includes('class="answer"'));

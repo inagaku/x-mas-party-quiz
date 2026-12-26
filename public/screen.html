@@ -8,14 +8,24 @@
 <link rel="stylesheet" href="/public/style.css">
 </head>
 <body class="screen">
-<main class="scr"><div id="scenery"></div><div id="view"></div></main>
+<main class="scr"><canvas id="scene" aria-hidden="true"></canvas><div id="view"></div></main>
 <script type="module">
 import { connect, paint } from '/public/client.js';
-import { scenery, screenHtml } from '/public/render.js';
+import { screenHtml } from '/public/render.js';
+import { startScene } from '/public/scene.js';
 
-document.getElementById('scenery').innerHTML = scenery;
+const scene = startScene(document.getElementById('scene'), 'tv');
+let shown;
 const view = document.getElementById('view');
-connect('screen', (data) => paint(view, screenHtml(data)));
+connect('screen', (data) => {
+  // Entrances play once per screen, not again when someone buzzes.
+  const fresh = shown !== `${data.phase}:${data.step}`;
+  shown = `${data.phase}:${data.step}`;
+  view.classList.toggle('fresh', fresh);
+  paint(view, screenHtml(data));
+  if (fresh && data.solvedBy) scene.cheer();
+  scene.setParty(data.phase === 'final');
+});
 </script>
 </body>
 </html>

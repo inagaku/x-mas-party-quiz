@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#a01722">
+<meta name="theme-color" content="#10142e">
 <title>Новогодняя викторина</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/public/style.css">
 </head>
 <body class="phone">
-<svg class="hill" viewBox="0 0 180 44" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6Q80 -2 180 4V44H0Z" fill="#fff"/></svg>
+<canvas id="scene" aria-hidden="true"></canvas>
 <main>
   <div id="play"></div>
   <p id="msg" class="msg" role="alert"></p>
@@ -18,7 +18,9 @@
 <script type="module">
 import { act, connect, paint, reconnect, sendText } from '/public/client.js';
 import { phoneHtml } from '/public/render.js';
+import { startScene } from '/public/scene.js';
 
+const scene = startScene(document.getElementById('scene'), 'phone');
 const page = document.getElementById('play');
 const msg = document.getElementById('msg');
 const status = document.getElementById('status');
@@ -42,6 +44,7 @@ connect('phone', (view) => {
     status.textContent = page.querySelector('[data-status]')?.innerText ?? '';
     const box = page.querySelector('textarea');
     if (box) box.value = view.me.text ?? '';
+    if (view.me && (view.solvedBy === view.me.id || view.me.place === 1)) scene.cheer();
   }
   clearTimeout(endTimer);
   // msLeft is set while this phone has something to write: the writing phase or a rewrite.
@@ -90,6 +93,12 @@ page.addEventListener('pointerdown', (event) => {
 });
 
 page.addEventListener('click', (event) => {
+  // Your own snowman hops when you tap it.
+  const mine = event.target.closest('.me');
+  if (mine) {
+    mine.classList.add('hop');
+    mine.addEventListener('animationend', () => mine.classList.remove('hop'), { once: true });
+  }
   const button = event.target.closest('button');
   if (!button || button.disabled) return;
   const { claim, value, rate } = button.dataset;
