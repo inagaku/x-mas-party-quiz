@@ -120,6 +120,7 @@ export function viewFor(s, who, ctx) {
     role: who.role,
     phase: s.phase,
     step: s.step,
+    ambient: s.phase === 'lobby' && Boolean(s.ambient),
     round: s.round,
     item: s.item,
     itemCount: itemCount(s, ctx),

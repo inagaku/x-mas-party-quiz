@@ -5,6 +5,13 @@ import { ctx, play } from './helpers.js';
 
 const join = (name) => ({ type: 'join', name, token: `token-${name}` });
 const start = { type: 'start' };
+
+test('the TV stays ambient until the host opens the lobby, and again after a new game', () => {
+  assert.equal(createGame(ctx).ambient, true);
+  const open = play(createGame(ctx), { type: 'showLobby' });
+  assert.equal(open.ambient, false);
+  assert.equal(play(open, { type: 'newGame' }).ambient, true);
+});
 const next = { type: 'next' };
 const reveal = { type: 'reveal' };
 

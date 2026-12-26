@@ -19,8 +19,9 @@ let shown;
 const view = document.getElementById('view');
 connect('screen', (data) => {
   // Entrances play once per screen, not again when someone buzzes.
-  const fresh = shown !== `${data.phase}:${data.step}`;
-  shown = `${data.phase}:${data.step}`;
+  const key = `${data.phase}:${data.step}:${data.ambient}`;
+  const fresh = shown !== key;
+  shown = key;
   view.classList.toggle('fresh', fresh);
   paint(view, screenHtml(data));
   if (fresh && data.solvedBy) scene.cheer();

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Бумажная диорама</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+svg,canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+body{background:#12303f}
+.swing{animation:swing 7s ease-in-out infinite alternate}
+@keyframes swing{from{rotate:-2.5deg}to{rotate:2.5deg}}
+.lit{animation:lit 6s ease-in-out infinite}
+@keyframes lit{0%,88%,100%{opacity:1}93%{opacity:.25}}
+</style>
+</head>
+<body>
+<script>
+// Shared by the background mockups: SVG stage, Berlin silhouettes, falling particles.
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let seed = 7;
+const rnd = (a = 1, b = 0) => { seed = (seed * 16807) % 2147483647; return b + (seed / 2147483647) * (a - b); };
+const times = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
+const box = (x, y, w, h) => `M${x} ${y}h${w}v${h}h${-w}z`;
+const at = (x, y, s, inner, more = '') => `<g transform="translate(${x} ${y}) scale(${s})" ${more}>${inner}</g>`;
+
+// Silhouettes stand on y = 0 and grow upwards.
+const GATE = times(6, (i) => box(-120 + i * 43.6, -96, 22, 96)) + box(-126, -122, 252, 28) + box(-78, -146, 156, 26)
+  + times(4, (i) => { const x = [-40, -22, 10, 28][i]; return `M${x} -146v-14l-5 -5 6 -9 7 6v22z`; }) + 'M-4 -146v-34h8v34zM-1 -180v-26h2v26z';
+const TOWER = 'M-15 0L-5 -262H5L15 0zM-27 -280a27 27 0 1 1 54 0a27 27 0 1 1 -54 0zM-6 -304h12l-3 -44h-6zM-2 -346h4l-1 -76h-2z';
+const DOME = `${box(-90, -80, 180, 80) + box(-48, -112, 96, 40) + box(-90, -108, 30, 30) + box(60, -108, 30, 30)}M-90 -108a15 20 0 0 1 30 0zM60 -108a15 20 0 0 1 30 0zM-46 -112C-46 -190 46 -190 46 -112zM-9 -186h18v40h-18zM-9 -186a9 10 0 0 1 18 0zM-1.5 -222h3v28h-3zM-8 -214h16v3h-16z`;
+
+function stage(inner) {
+  document.body.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${inner}</svg>`);
+  if (calm) { const s = document.querySelector('svg'); s.setCurrentTime(9); s.pauseAnimations(); }
+}
+
+// speed < 0 makes them rise. draw(c, flake) paints one at 0,0 for size 1.
+function particles(count, speed, draw) {
+  const canvas = document.body.appendChild(document.createElement('canvas'));
+  const c = canvas.getContext('2d');
+  const all = Array.from({ length: count }, (_, i) => ({ x: rnd(), y: rnd(), z: rnd(1, 0.35), t: rnd(6), i }));
+  const size = () => { canvas.width = innerWidth * devicePixelRatio; canvas.height = innerHeight * devicePixelRatio; };
+  let before = 0;
+  const frame = (now) => {
+    const dt = Math.min(now - before, 50) / 1000;
+    before = now;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    for (const f of all) {
+      f.t += dt;
+      f.y = (f.y + speed * f.z * dt + 1) % 1;
+      const k = (canvas.width / 1600) * f.z;
+      c.setTransform(k, 0, 0, k, (f.x + Math.sin(f.t * 0.7) * 0.012) * canvas.width, (f.y * 1.1 - 0.05) * canvas.height);
+      c.rotate(f.t * 0.4);
+      draw(c, f);
+    }
+    if (!calm) requestAnimationFrame(frame);
+  };
+  size();
+  addEventListener('resize', () => { size(); if (calm) frame(0); });
+  requestAnimationFrame(frame);
+}
+
+// Sheets with a hole, one behind another; the light comes from the deepest one.
+const hole = (rx, ry, k) => {
+  const p = Array.from({ length: 40 }, (_, i) => {
+    const a = (i / 40) * Math.PI * 2;
+    const r = 1 + 0.05 * Math.sin(a * 5 + k) + 0.035 * Math.sin(a * 8 - k * 2);
+    return [800 + Math.cos(a) * rx * r, 560 + Math.sin(a) * ry * r];
+  });
+  const mid = (a, b) => `${(a[0] + b[0]) / 2} ${(a[1] + b[1]) / 2}`;
+  return `M-60 -60H1660V960H-60zM${mid(p[39], p[0])}${p.map((q, i) => `Q${q[0]} ${q[1]} ${mid(q, p[(i + 1) % 40])}`).join('')}z`;
+};
+const sheets = [['#f3c98f', 330, 240], ['#dba583', 450, 325], ['#9d8a8c', 580, 410], ['#4f7480', 710, 490], ['#285365', 850, 575], ['#17394b', 1000, 655]]
+  .map(([c, rx, ry], i) => `<path filter="url(#deep)" fill="${c}" fill-rule="evenodd" d="${hole(rx, ry, i * 1.7)}"/>`).join('');
+
+const house = (x, w, h, kind) => {
+  const roof = kind === 0 ? `L${x} ${-h}L${x + w / 2} ${-h - w * 0.62}L${x + w} ${-h}`
+    : kind === 1 ? `V${-h}h${w * 0.17}v-16h${w * 0.17}v-16h${w * 0.32}v16h${w * 0.17}v16H${x + w}`
+      : `V${-h}h${w * 0.15}v-26h14v26H${x + w}`;
+  let panes = '';
+  for (let y = -h + 16; y < -24; y += 30) for (let i = 0; i < Math.floor(w / 26); i++) if (rnd() > 0.25) panes += `<path class="lit" style="animation-delay:${-rnd(60).toFixed(1)}s;animation-duration:${rnd(40, 14).toFixed(1)}s" d="M${x + 12 + i * 25} ${y + 16}v-10a6 6 0 0 1 12 0v10z"/>`;
+  return [`M${x} 0${roof}V0z`, panes];
+};
+const row = (y, colour, light, xs) => {
+  const all = xs.map((q) => house(...q));
+  return `<g transform="translate(0 ${y})" filter="url(#paper)"><path fill="${colour}" d="${all.map((q) => q[0]).join('')}"/><g fill="${light}">${all.map((q) => q[1]).join('')}</g></g>`;
+};
+const fir = (x, y, s, c) => at(x, y, s, `<path d="M-7 0v-24h14v24z" fill="#8a6350"/>${times(4, (i) => `<path filter="url(#small)" fill="${c}" transform="translate(0 ${-20 - i * 40}) scale(${1 - i * 0.2} ${1 - i * 0.12})" d="M0 -112L62 0q-10 9 -20 0q-10 9 -20 0q-10 9 -22 0q-12 9 -22 0q-10 9 -20 0q-10 9 -20 0z"/>`)}`);
+const flake = (x, len, s, n) => `<g class="swing" style="transform-origin:${x}px 0;animation-delay:${-n * 1.9}s"><path d="M${x} -40V${len}" stroke="#f4efe4" stroke-width="1.5" opacity=".55"/>${at(x, len, s, times(6, (i) => `<path transform="rotate(${i * 60})" fill-rule="evenodd" d="M0 0L-15 -26L-7 -34L-20 -50L-7 -52L0 -76L7 -52L20 -50L7 -34L15 -26zM0 -14L-5 -24L0 -31L5 -24zM0 -38L-5 -46L0 -58L5 -46z"/>`), 'fill="#fffaf0" filter="url(#small)"')}</g>`;
+const shadow = (id, dy, blur, a) => `<filter id="${id}" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="${dy}" stdDeviation="${blur}" flood-color="#0b1d2b" flood-opacity="${a}"/></filter>`;
+
+stage(`<defs>${shadow('deep', 6, 13, 0.55)}${shadow('paper', 3, 7, 0.45)}${shadow('small', 3, 3, 0.35)}
+<radialGradient id="sun"><stop offset="0" stop-color="#fff3cf"/><stop offset="1" stop-color="#ffd998"/></radialGradient>
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".55 .7" numOctaves="3"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  .9 0 0 0 -.3"/></filter></defs>
+<rect width="1600" height="900" fill="url(#sun)"/>${sheets}
+<g fill="#6f98a3" filter="url(#paper)"><path d="${TOWER}" transform="translate(1180 740) scale(.98)"/><path d="${DOME}" transform="translate(985 740) scale(1.1)"/><path d="${GATE}" transform="translate(620 740) scale(1.12)"/></g>
+${row(752, '#a9c3c6', '#ffe3a3', [[60, 84, 130, 0], [150, 70, 176, 2], [226, 92, 138, 1], [322, 78, 112, 0], [760, 74, 92, 1], [838, 66, 70, 0], [1230, 86, 128, 1], [1320, 72, 164, 0], [1396, 94, 118, 2], [1494, 80, 150, 0]])}
+<path filter="url(#paper)" fill="#cfdde0" d="M-60 960V742C160 690 330 770 560 742S960 712 1150 744S1460 700 1660 738V960z"/>
+${row(792, '#eef3f3', '#ffcf7a', [[-20, 92, 116, 1], [338, 88, 82, 0], [430, 76, 58, 1], [1096, 80, 62, 0], [1180, 92, 84, 1], [1540, 96, 110, 0]])}
+<path filter="url(#paper)" fill="#e7eef0" d="M-60 960V800C140 740 380 812 640 794S1100 764 1300 800S1520 772 1660 786V960z"/>
+${fir(150, 818, 1.15, '#2e6a63')}${fir(244, 830, 0.8, '#3c7d73')}${fir(68, 838, 0.9, '#245a56')}${fir(1424, 822, 1.2, '#2e6a63')}${fir(1520, 834, 0.9, '#245a56')}${fir(1330, 832, 0.75, '#3c7d73')}
+<path filter="url(#paper)" fill="#fbfcfa" d="M-60 960V832C200 786 420 850 760 830S1330 800 1660 834V960z"/>
+${flake(1010, 128, 1.05, 2)}${flake(1190, 62, 0.65, 3)}${flake(1370, 118, 0.95, 4)}${flake(1505, 236, 0.75, 5)}${flake(66, 300, 0.75, 6)}
+<rect width="1600" height="900" filter="url(#grain)" opacity=".28" style="mix-blend-mode:multiply"/>`);
+particles(60, 0.055, (c) => { c.shadowColor = '#0b1d2b88'; c.shadowBlur = 4; c.shadowOffsetY = 3; c.fillStyle = '#fffaf0'; c.beginPath(); c.arc(0, 0, 6, 0, 7); c.fill(); });
+</script>
+</body>
+</html>

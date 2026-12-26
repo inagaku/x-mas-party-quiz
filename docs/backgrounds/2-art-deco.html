@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ар-деко: пять минут до полуночи</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+svg,canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+body{background:#081a18}
+text{font-family:Didot,"Bodoni 72","Playfair Display",Georgia,serif}
+.burst{opacity:0}
+.party .burst{animation:burst 2.6s cubic-bezier(.16,1,.3,1) infinite}
+@keyframes burst{0%{opacity:0;scale:.05}15%{opacity:1}60%{opacity:1}100%{opacity:0;scale:1}}
+.calm .burst{opacity:.8}
+</style>
+</head>
+<body>
+<script>
+// Shared by the background mockups: SVG stage, Berlin silhouettes, falling particles.
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let seed = 7;
+const rnd = (a = 1, b = 0) => { seed = (seed * 16807) % 2147483647; return b + (seed / 2147483647) * (a - b); };
+const times = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
+const box = (x, y, w, h) => `M${x} ${y}h${w}v${h}h${-w}z`;
+const at = (x, y, s, inner, more = '') => `<g transform="translate(${x} ${y}) scale(${s})" ${more}>${inner}</g>`;
+
+// Silhouettes stand on y = 0 and grow upwards.
+const GATE = times(6, (i) => box(-120 + i * 43.6, -96, 22, 96)) + box(-126, -122, 252, 28) + box(-78, -146, 156, 26)
+  + times(4, (i) => { const x = [-40, -22, 10, 28][i]; return `M${x} -146v-14l-5 -5 6 -9 7 6v22z`; }) + 'M-4 -146v-34h8v34zM-1 -180v-26h2v26z';
+const TOWER = 'M-15 0L-5 -262H5L15 0zM-27 -280a27 27 0 1 1 54 0a27 27 0 1 1 -54 0zM-6 -304h12l-3 -44h-6zM-2 -346h4l-1 -76h-2z';
+const DOME = `${box(-90, -80, 180, 80) + box(-48, -112, 96, 40) + box(-90, -108, 30, 30) + box(60, -108, 30, 30)}M-90 -108a15 20 0 0 1 30 0zM60 -108a15 20 0 0 1 30 0zM-46 -112C-46 -190 46 -190 46 -112zM-9 -186h18v40h-18zM-9 -186a9 10 0 0 1 18 0zM-1.5 -222h3v28h-3zM-8 -214h16v3h-16z`;
+
+function stage(inner) {
+  document.body.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${inner}</svg>`);
+  if (calm) { const s = document.querySelector('svg'); s.setCurrentTime(9); s.pauseAnimations(); }
+}
+
+// speed < 0 makes them rise. draw(c, flake) paints one at 0,0 for size 1.
+function particles(count, speed, draw) {
+  const canvas = document.body.appendChild(document.createElement('canvas'));
+  const c = canvas.getContext('2d');
+  const all = Array.from({ length: count }, (_, i) => ({ x: rnd(), y: rnd(), z: rnd(1, 0.35), t: rnd(6), i }));
+  const size = () => { canvas.width = innerWidth * devicePixelRatio; canvas.height = innerHeight * devicePixelRatio; };
+  let before = 0;
+  const frame = (now) => {
+    const dt = Math.min(now - before, 50) / 1000;
+    before = now;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    for (const f of all) {
+      f.t += dt;
+      f.y = (f.y + speed * f.z * dt + 1) % 1;
+      const k = (canvas.width / 1600) * f.z;
+      c.setTransform(k, 0, 0, k, (f.x + Math.sin(f.t * 0.7) * 0.012) * canvas.width, (f.y * 1.1 - 0.05) * canvas.height);
+      c.rotate(f.t * 0.4);
+      draw(c, f);
+    }
+    if (!calm) requestAnimationFrame(frame);
+  };
+  size();
+  addEventListener('resize', () => { size(); if (calm) frame(0); });
+  requestAnimationFrame(frame);
+}
+
+const [CX, CY, R] = [800, 838, 345];
+const G = '#d8b264';
+const polar = (deg, r) => `${(CX + Math.sin(deg * Math.PI / 180) * r).toFixed(1)} ${(CY - Math.cos(deg * Math.PI / 180) * r).toFixed(1)}`;
+const rays = times(30, (i) => `<path fill="${i % 2 ? '#0b2521' : '#11352f'}" d="M${CX} ${CY}L${polar(-90 + i * 6, 1300)}L${polar(-84 + i * 6, 1300)}z"/>`)
+  + times(31, (i) => `<path d="M${polar(-90 + i * 6, R + 26)}L${polar(-90 + i * 6, 1300)}" stroke="url(#fade)" stroke-width="${i % 5 ? 0.8 : 2}" opacity=".6"/>`);
+const steps = (x, w, h, n) => { // a tower that narrows in steps, lit by tall slits
+  let out = '';
+  for (let i = n - 1; i >= 0; i--) {
+    const [ww, hh] = [w * (1 - i * 0.24), h * (0.62 + (0.38 * i) / Math.max(1, n - 1))];
+    out += `<path d="${box(x - ww / 2, CY - hh, ww, hh)}" fill="url(#wall)" stroke="${G}" stroke-width="1.6"/>`;
+    const slits = Math.max(1, Math.floor(ww / 18));
+    out += times(slits, (j) => `<path d="M${x + (j - (slits - 1) / 2) * 15} ${CY - hh + 14}V${CY - 16}" stroke="#ffdf98" stroke-width="3" stroke-dasharray="${rnd() > 0.5 ? '12 7' : '26 7'}" opacity="${(0.25 + rnd(0.6)).toFixed(2)}"/>`);
+  }
+  return `${out}<path d="M${x} ${CY - h}v${-h * 0.14}" stroke="${G}" stroke-width="3"/>`;
+};
+const burst = (x, y, r, d) => `<g class="burst" style="transform-origin:${x}px ${y}px;animation-delay:${d}s"><g transform="translate(${x} ${y})" stroke="${G}" fill="#ffe9b5">${times(24, (i) => { const l = i % 2 ? r * 0.7 : r; return `<g transform="rotate(${i * 15})"><path d="M0 ${-r * 0.22}V${-l}" stroke-width="2"/><path stroke="none" d="M0 ${-l - 14}l5 9 -5 9 -5 -9z"/></g>`; })}</g></g>`;
+const NUM = { '-60': 'X', '-30': 'XI', 0: 'XII', 30: 'I', 60: 'II' };
+const face = `<circle cx="${CX}" cy="${CY}" r="${R + 26}" fill="#081a18" stroke="${G}" stroke-width="3"/><circle cx="${CX}" cy="${CY}" r="${R + 12}" fill="none" stroke="${G}" stroke-width="10" stroke-dasharray="3 8"/><circle cx="${CX}" cy="${CY}" r="${R}" fill="url(#face)" stroke="${G}" stroke-width="5"/>
+<circle cx="${CX}" cy="${CY}" r="${R - 92}" fill="none" stroke="#7c5a22" stroke-width="1.5"/>
+${times(37, (i) => `<path d="M${polar(-90 + i * 5 * 1.0, 60)}L${polar(-90 + i * 5, R - 96)}" stroke="#b98b3c" stroke-width="1" opacity=".45"/>`)}
+${times(31, (i) => `<path d="M${polar(-90 + i * 6, R - 8)}L${polar(-90 + i * 6, R - (i % 5 ? 18 : 28))}" stroke="#2a1c08" stroke-width="${i % 5 ? 2 : 5}"/>`)}
+${Object.entries(NUM).map(([d, n]) => `<text transform="translate(${polar(+d, R - 62)}) rotate(${d})" text-anchor="middle" dominant-baseline="central" font-size="${n === 'XII' ? 58 : 46}" fill="#2a1c08" font-weight="700">${n}</text>`).join('')}
+<g transform="translate(${CX} ${CY})" fill="#11211d"><path id="hour" d="M-9 30L-13 -120L0 -200L13 -120L9 30z"/><path id="minute" d="M-6 40L-8 -200L0 -316L8 -200L6 40z"/><path id="second" d="M-1.5 60V-325h3V60z" fill="#a3281f"/><circle r="22"/><circle r="9" fill="${G}"/></g>`;
+const coupe = (x, tilt) => `<g transform="translate(${x} ${CY + 2}) rotate(${tilt} 0 0)" stroke="${G}" stroke-width="3" fill="none"><path fill="#e9bd5c" fill-opacity=".85" stroke="none" d="M-56 -172H56C50 -132 26 -118 0 -116C-26 -118 -50 -132 -56 -172z"/><path d="M-62 -194C-62 -136 -30 -114 0 -114S62 -136 62 -194zM0 -114V-6M-36 0C-30 -8 -10 -8 0 -12C10 -8 30 -8 36 0z"/></g>`;
+
+stage(`<defs><radialGradient id="fade" gradientUnits="userSpaceOnUse" cx="${CX}" cy="${CY}" r="1100"><stop offset=".3" stop-color="${G}"/><stop offset="1" stop-color="${G}" stop-opacity=".1"/></radialGradient>
+<radialGradient id="face"><stop offset="0" stop-color="#fff1c9"/><stop offset=".7" stop-color="#ecc983"/><stop offset="1" stop-color="#cfa050"/></radialGradient>
+<linearGradient id="wall" x2="0" y2="1"><stop offset="0" stop-color="#173f38"/><stop offset="1" stop-color="#091c1a"/></linearGradient></defs>
+${rays}${burst(1120, 120, 105, 0)}${burst(1400, 210, 130, 0.7)}${burst(860, 90, 80, 1.3)}${burst(210, 330, 120, 0.4)}${burst(560, 400, 90, 1)}
+${steps(60, 110, 300, 3)}${steps(1570, 110, 320, 3)}
+<g fill="url(#wall)" stroke="${G}" stroke-width="1.6"><path transform="translate(232 ${CY}) scale(1.05)" d="${GATE}"/><path transform="translate(1372 ${CY}) scale(1.02)" d="${DOME}"/><path transform="translate(1478 ${CY}) scale(.95)" d="${TOWER}"/></g>
+${face}${coupe(396, 0)}${coupe(1204, 0)}
+<path d="${box(-10, CY, 1620, 80)}" fill="#061412"/><path d="M0 ${CY}H1600M0 ${CY + 9}H1600" stroke="${G}" stroke-width="3"/><path d="M0 ${CY + 36}H1600" stroke="${G}" stroke-width="26" stroke-dasharray="2 30" opacity=".5"/>`);
+
+// One loop is a minute: from five to twelve to midnight, then ten seconds of fireworks.
+const turn = (id, deg) => document.getElementById(id).setAttribute('transform', `rotate(${deg})`);
+function clock() {
+  const s = calm ? 0 : Math.floor(performance.now() / 1000) % 60;
+  const left = Math.max(0, 1 - s / 50);
+  turn('minute', -30 * left);
+  turn('hour', -2.5 * left - 0.01);
+  turn('second', s * 7.2 - (s >= 50 ? 360 : 0));
+  document.getElementById('second').style.opacity = s >= 50 ? 0 : 1;
+  document.body.className = calm ? 'calm' : s >= 50 ? 'party' : '';
+}
+clock();
+if (!calm) setInterval(clock, 250);
+// Champagne: bubbles rise instead of snow falling.
+particles(90, -0.05, (c, f) => { c.strokeStyle = '#f3d48d'; c.lineWidth = 1.6; c.globalAlpha = 0.25 + 0.55 * f.z; c.beginPath(); c.arc(0, 0, 3 + (f.i % 4) * 2, 0, 7); c.stroke(); c.fillStyle = '#fff3d0'; c.fillRect(-2, -3, 2, 2); });
+</script>
+</body>
+</html>

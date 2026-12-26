@@ -25,7 +25,7 @@ const STEPPED = [
 
 // The host page is English; these refusals can reach both the host and players.
 const HOST_ACTIONS = [
-  'start', 'setCycles', 'correct', 'wrong', 'hint', 'reveal', 'next', 'closeRating',
+  'showLobby', 'start', 'setCycles', 'correct', 'wrong', 'hint', 'reveal', 'next', 'closeRating',
   'retryPicture', 'skipPicture', 'rewriteSame', 'rewriteNew', 'adjust', 'freeSeat', 'newGame',
 ];
 const FOR_HOST = {
@@ -43,6 +43,7 @@ const freshQuestion = (openedAt, eligible) => ({
 export function createGame(ctx) {
   return {
     phase: 'lobby', step: 0, round: 0, item: 0,
+    ambient: true, // the TV shows only the market until the host opens the lobby
     players: [],
     q: freshQuestion(0, []),
     r3: null,
@@ -254,6 +255,11 @@ const ACTIONS = {
     else player.token = null;
   },
 
+  showLobby(s) {
+    expectPhase(s, 'lobby');
+    s.ambient = false;
+  },
+
   setCycles(s, { value }, ctx) {
     expectPhase(s, 'lobby');
     if (!Number.isInteger(value) || value < 1 || value > CYCLES) fail('Choose 1, 2 or 3 cycles');
@@ -410,7 +416,7 @@ const ACTIONS = {
 
   // step keeps rising, so taps from the previous game stay stale.
   newGame(s) {
-    Object.assign(s, { round: 0, item: 0, q: freshQuestion(0, []), r3: null, tieWinner: null });
+    Object.assign(s, { round: 0, item: 0, q: freshQuestion(0, []), r3: null, tieWinner: null, ambient: true });
     for (const player of s.players) player.score = 0;
     enter(s, 'lobby');
   },

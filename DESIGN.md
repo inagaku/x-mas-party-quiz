@@ -1,6 +1,6 @@
 ---
 name: Новогодняя викторина
-description: A cozy pixel-art Berlin Christmas market where every player is a snowman who grows with the score
+description: A sixties New Year postcard of a Berlin Christmas market where every player is a snowman who grows with the score
 colors:
   night: "#10142e"
   dusk: "#20285a"
@@ -77,15 +77,16 @@ components:
 
 **Creative North Star: "The Scoreboard Is the Crowd"**
 
-A small pixel town lives behind the quiz: Berlin at blue hour, days before New Year 2027. The TV Tower, the Brandenburg Gate, the Reichstag dome and the cathedral stand over a row of market stalls. Snow falls, a big wheel turns, people stroll. In front, on the snow, stand the players: one snowman each, with a sign for the name and score. The snowmen grow as they earn points.
+A postcard from the sixties lives behind the quiz: Berlin at blue hour, days before New Year 2027. The TV Tower, the Brandenburg Gate and the cathedral stand over four market stalls. Snow falls, a big wheel turns, people chat over mugs, and a "2027" rocket crosses the sky. In front, on the snow, stand the players: one snowman each, with a sign for the name and score. The snowmen grow as they earn points.
 
-The look is cozy, lo-fi pixel art: few colours, dithered sky, movement in steps. It is not a retro computer costume: there is no pixel font, no scan lines and no neon.
+The look is cheap, cheerful print: flat shapes, few inks, a second ink that never lands exactly on the first, and paper grain. No gradients, no glow, no neon.
 
-Three surfaces share it at different strengths. The TV has the whole scene. The phone has a smaller market, the player's own snowman and one big control. The host page has only the pixel frames and the type, on a plain light ground, so that it stays quick to use.
+Three surfaces share it at different strengths. The TV has the whole scene. The phone has a smaller market, the player's own snowman and one big control. The host page has only flat frames and the type, on a plain light ground, so that it stays quick to use.
 
 **Where things live**
-- `public/scene.js`: the canvas behind the TV and phones, with everything that moves in it.
-- `public/sprites.js`: snowmen, the buzzer and the self-painting picture, as inline SVG.
+- `public/market.js`, `public/people.js`, `public/animals.js`: the scenery and its guests, drawn as SVG markup.
+- `public/scene.js`: paints them on the canvas behind the TV and phones, and moves what moves.
+- `public/sprites.js`: snowmen, the buzzer and the self-printing postcard, as inline SVG.
 - `public/style.css`: everything else.
 
 ## Colors
@@ -99,7 +100,7 @@ Three surfaces share it at different strengths. The TV has the whole scene. The 
 - **Slate** (#565e8f): anything that waits or cannot be pressed.
 - **Host Indigo** (#2b3a86): moves the game on, host page only.
 
-Player colours follow join order: red, gold, green, blue. Six hats (Santa, top hat, bobble hat, earmuffs, bucket, antlers) run alongside, so all twelve players differ.
+Player colours follow join order: red, gold, green, blue. Six hats (Santa, cosmonaut helmet, ushanka, bobble hat, bucket, antlers) run alongside, so all twelve players differ.
 
 **The Gold Means Reward Rule.** Ordinary text and buttons are never gold.
 
@@ -109,7 +110,7 @@ Player colours follow join order: red, gold, green, blue. Six hats (Santa, top h
 
 **Nunito** (400 to 900) sets all Russian text. **Quicksand** (700) sets scores, timers, numerals on their own and the host page's English headings. Quicksand has no Cyrillic, and its marks look thin inside a line of heavy Nunito, so the two are never mixed in one line.
 
-TV sizes are in `cqw` of the scene, phone sizes in `cqw` of the column. Phone text is never below 14px, and fields are at least 16px, so iPhones do not zoom in. White text on the scene carries a solid Ink shadow one pixel down and right.
+TV sizes are in `cqw` of the scene, phone sizes in `cqw` of the column. Phone text is never below 14px, and fields are at least 16px, so iPhones do not zoom in. White text on the scene carries a solid Ink shadow down and to the right.
 
 ## Layout
 
@@ -123,26 +124,28 @@ TV sizes are in `cqw` of the scene, phone sizes in `cqw` of the column. Phone te
 
 ## Elevation & Depth
 
-Depth is drawn. **The One Pixel Rule:** `--px` is one art pixel (.2604cqw on the TV, whose scene is 384 pixels wide; 3px on phones; 2px on the host page). Frames, inner shades and snow caps are multiples of it. Nothing blurs or glows. Sprites are enlarged only on the podium and the phone, where the snowman is the subject.
+**The Second Ink Rule.** The only depth is a flat second colour that landed a little to the side: Scarf Red under cards, the answer sign and fields; Ink under tags and buttons. Nothing blurs or glows. `--px` is one unit of the drawings (.2604cqw on the TV, 3px on phones, 2px on the host page), and offsets are multiples of it.
 
 ## Shapes
 
-Corners are square with the corner pixel missing: four offset shadows form the frame. The only round things are the buzzer, the moon and the snowmen, and all are drawn in pixels.
+Corners of cards, tags and buttons are square. The buzzer, the moon and the snowmen are round. A photo has the perforated edge of a stamp.
 
 ## Components
 
-- **Snowman.** Radius 7 to 12 pixels: fast growth at first, then slower, never past 12. *Answering:* arms up, hopping, white frame on the sign. *Got it:* jumps. *Out:* asleep, dimmed, name crossed out. *Waiting:* grey sign with an ellipsis; done is a tick. On the phone it hops when tapped.
-- **Card.** Snow-coloured board with a snow cap on its top edge.
+- **Snowman.** Radius 7 to 12 units: fast growth at first, then slower, never past 12. *Answering:* arms up, hopping, white frame on the sign. *Got it:* jumps. *Out:* asleep, dimmed, name crossed out. *Waiting:* grey sign with an ellipsis; done is a tick. On the phone it hops when tapped.
+- **Card.** Snow-coloured paper with Scarf Red showing at the right and bottom edges.
 - **Tag.** A short bold sign: white for who answers, green for correct, gold for hints and points, timber for progress. Not a button.
-- **Answer sign.** Gold with a red pixel star on each side. Appears only when an answer is revealed.
-- **Photo.** A slightly tilted print with a wide lower edge.
-- **Buzzer.** A thick pixel button. Green with a white rim when live, gold when it is your turn, slate with the reason written on it otherwise. It sinks when pressed.
+- **Answer sign.** Gold with a red four-point star on each side. Appears only when an answer is revealed.
+- **Photo.** A slightly tilted postage stamp.
+- **Buzzer.** A thick round button with a dotted ring. Green with a white rim when live, gold when it is your turn, slate with the reason written on it otherwise. It sinks when pressed.
 - **Podium.** The first three on timber steps, everyone else in the usual row. Four or more winners all stand on it.
-- **Host buttons.** White with an indigo frame; green is Correct, red is Wrong or New game, indigo moves on.
+- **Host buttons.** White with a flat indigo frame; green is Correct, red is Wrong or New game, indigo moves on.
 
 ## Motion
 
-Movement goes in steps, about 12 frames a second. Something visits every 5 to 12 seconds, never the same twice in a row: a fox, the Berlin bear, pigeons in scarves, a cat on the roofs, Santa, a yellow tram, a shooting star, a gust of wind, a firework. A right answer sets off fireworks; in the final they do not stop. Tapping the scene makes fireworks in the sky, a puff on the snow, or a hop from an animal.
+Paper slides and swings: smooth, short, never bouncy. The canvas runs at about 30 frames a second.
+
+People mostly stand and talk, face to face; one group walks at a time. Fireworks go up every 10 to 20 seconds, to the right of the title. Rare: a rabbit, fox, raccoon or hog on skis or a snowboard (45 to 90 seconds), the Berlin bear, a yellow tram or a gust of wind (40 to 80), a small comet (35 to 70). Never the same animal, or the same town guest, twice in a row. A right answer sets off fireworks; in the final they do not stop. Tapping the scene makes fireworks in the sky, a puff on the snow, or a hop from an animal or the bear. The phone is quieter: snow, garland, two friends talking, a comet.
 
 With reduced motion the scene is a still picture and all CSS loops stop.
 
@@ -150,7 +153,8 @@ With reduced motion the scene is a still picture and all CSS loops stop.
 
 ## Do's and Don'ts
 
-- **Do** draw new scenery in whole pixels on the canvas, in the colours above.
+- **Do** draw new scenery as flat SVG shapes in the colours above; keep what stands still in a layer.
+- **Do** keep the sky behind titles clear of the rocket, fireworks and large stars.
 - **Do** write every state in words as well as showing it.
 - **Do** put small text over the town on a card, tag or Ink plate.
 - **Don't** let the scene know anything about answers or scores.

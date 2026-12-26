@@ -21,7 +21,7 @@ const EXTENSIONS = { 'image/jpeg': '.jpg', 'image/png': '.png' };
 const ALLOWED = {
   phone: ['join', 'claim', 'buzz', 'describe', 'rate'],
   host: [
-    'start', 'setCycles', 'correct', 'wrong', 'hint', 'reveal', 'next', 'closeRating',
+    'showLobby', 'start', 'setCycles', 'correct', 'wrong', 'hint', 'reveal', 'next', 'closeRating',
     'retryPicture', 'skipPicture', 'rewriteSame', 'rewriteNew', 'adjust', 'freeSeat', 'newGame',
   ],
 };

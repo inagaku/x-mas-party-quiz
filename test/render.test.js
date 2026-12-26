@@ -61,6 +61,12 @@ test('every round is introduced on the screen, phones and host page', () => {
 
 const crowdOf = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `Игрок ${i}`, score: i }));
 
+test('ambient lobby: a bare TV, and the host opens it before Start', () => {
+  assert.equal(html('lobby', { ambient: true }), '');
+  const out = host('lobby', { ambient: true });
+  assert.ok(has(out, 'showLobby') && !has(out, 'start'));
+});
+
 test('lobby counts the players', () => {
   assert.ok(html('lobby', { players: [] }).includes('Ждём игроков<'));
   for (const n of [1, 4, 5, 8, 9]) assert.ok(html('lobby', { players: crowdOf(n) }).includes(`В игре: ${n}. Есть ещё места`), n);
@@ -371,7 +377,7 @@ const barRow = (out, cls) => out.match(new RegExp(`<div class="${cls}">(.*?)</di
   .match(/<span><\/span>|<button[^>]*>/g).map((tag) => tag.match(/data-act="(\w+)"/)?.[1] ?? null);
 
 test('host: every bar button has its own column in two fixed rows', () => {
-  const allowed = { minor: [['hint'], ['reveal'], ['closeRating']], main: [['correct'], ['wrong'], ['next', 'start']] };
+  const allowed = { minor: [['hint'], ['reveal'], ['closeRating']], main: [['correct'], ['wrong'], ['next', 'start', 'showLobby']] };
   const states = Object.keys(SAMPLES).flatMap((phase) => [
     host(phase), host(phase, { buzzedBy: 'b' }), host(phase, { next: 'Break', round: 0 }),
   ]);

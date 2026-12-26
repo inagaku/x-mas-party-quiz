@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Вязаный свитер</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+svg,canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+body{background:#173f34}
+canvas{object-fit:cover;object-position:50% 100%}
+</style>
+</head>
+<body>
+<script>
+// Shared by the background mockups: SVG stage, Berlin silhouettes, falling particles.
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let seed = 7;
+const rnd = (a = 1, b = 0) => { seed = (seed * 16807) % 2147483647; return b + (seed / 2147483647) * (a - b); };
+const times = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
+const box = (x, y, w, h) => `M${x} ${y}h${w}v${h}h${-w}z`;
+const at = (x, y, s, inner, more = '') => `<g transform="translate(${x} ${y}) scale(${s})" ${more}>${inner}</g>`;
+
+// Silhouettes stand on y = 0 and grow upwards.
+const GATE = times(6, (i) => box(-120 + i * 43.6, -96, 22, 96)) + box(-126, -122, 252, 28) + box(-78, -146, 156, 26)
+  + times(4, (i) => { const x = [-40, -22, 10, 28][i]; return `M${x} -146v-14l-5 -5 6 -9 7 6v22z`; }) + 'M-4 -146v-34h8v34zM-1 -180v-26h2v26z';
+const TOWER = 'M-15 0L-5 -262H5L15 0zM-27 -280a27 27 0 1 1 54 0a27 27 0 1 1 -54 0zM-6 -304h12l-3 -44h-6zM-2 -346h4l-1 -76h-2z';
+const DOME = `${box(-90, -80, 180, 80) + box(-48, -112, 96, 40) + box(-90, -108, 30, 30) + box(60, -108, 30, 30)}M-90 -108a15 20 0 0 1 30 0zM60 -108a15 20 0 0 1 30 0zM-46 -112C-46 -190 46 -190 46 -112zM-9 -186h18v40h-18zM-9 -186a9 10 0 0 1 18 0zM-1.5 -222h3v28h-3zM-8 -214h16v3h-16z`;
+
+function stage(inner) {
+  document.body.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${inner}</svg>`);
+  if (calm) { const s = document.querySelector('svg'); s.setCurrentTime(9); s.pauseAnimations(); }
+}
+
+// speed < 0 makes them rise. draw(c, flake) paints one at 0,0 for size 1.
+function particles(count, speed, draw) {
+  const canvas = document.body.appendChild(document.createElement('canvas'));
+  const c = canvas.getContext('2d');
+  const all = Array.from({ length: count }, (_, i) => ({ x: rnd(), y: rnd(), z: rnd(1, 0.35), t: rnd(6), i }));
+  const size = () => { canvas.width = innerWidth * devicePixelRatio; canvas.height = innerHeight * devicePixelRatio; };
+  let before = 0;
+  const frame = (now) => {
+    const dt = Math.min(now - before, 50) / 1000;
+    before = now;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    for (const f of all) {
+      f.t += dt;
+      f.y = (f.y + speed * f.z * dt + 1) % 1;
+      const k = (canvas.width / 1600) * f.z;
+      c.setTransform(k, 0, 0, k, (f.x + Math.sin(f.t * 0.7) * 0.012) * canvas.width, (f.y * 1.1 - 0.05) * canvas.height);
+      c.rotate(f.t * 0.4);
+      draw(c, f);
+    }
+    if (!calm) requestAnimationFrame(frame);
+  };
+  size();
+  addEventListener('resize', () => { size(); if (calm) frame(0); });
+  requestAnimationFrame(frame);
+}
+
+// The whole screen is knitted: 160 × 100 stitches, and only the stitches that change are drawn again.
+const [W, H, SW, SH] = [160, 100, 10, 9];
+const YARN = { g: '#1c4a3d', d: '#153a30', c: '#f4ead5', r: '#c5342f', y: '#e6ac3f', m: '#4f8a74', n: '#8d5a3a', s: '#dccfb4' };
+const canvas = document.body.appendChild(Object.assign(document.createElement('canvas'), { width: W * SW * 2, height: H * SH * 2 }));
+const c = canvas.getContext('2d');
+c.scale(2, 2);
+
+const stitch = Object.fromEntries(Object.entries(YARN).map(([k, colour]) => {
+  const t = Object.assign(document.createElement('canvas'), { width: SW * 2, height: SH * 2 });
+  const p = t.getContext('2d');
+  p.scale(2, 2);
+  p.fillStyle = colour; p.fillRect(0, 0, SW, SH);
+  p.fillStyle = '#0006'; p.fillRect(0, 0, SW, SH);
+  for (const dy of [-SH, 0, SH]) for (const side of [-1, 1]) {
+    p.save();
+    p.translate(SW / 2 + side * 2.35, SH / 2 + dy);
+    p.rotate(side * 0.5);
+    p.fillStyle = '#0004'; p.beginPath(); p.ellipse(0.3, 0.7, 2.6, 6.1, 0, 0, 7); p.fill();
+    p.fillStyle = colour; p.beginPath(); p.ellipse(0, 0, 2.3, 5.8, 0, 0, 7); p.fill();
+    p.strokeStyle = '#ffffff38'; p.lineWidth = 0.7;
+    for (const x of [-0.9, 0.5]) { p.beginPath(); p.moveTo(x - 0.5, -4.4); p.lineTo(x + 0.5, 4); p.stroke(); }
+    p.restore();
+  }
+  return [k, t];
+}));
+
+const base = Array.from({ length: H }, () => Array(W).fill('g'));
+const shown = Array.from({ length: H }, () => Array(W).fill(''));
+const put = (g, x, y, k) => { x = Math.round(x); y = Math.round(y); if (y >= 0 && y < H && x >= 0 && x < W) g[y][x] = k; };
+const rect = (x, y, w, h, k) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) put(base, x + i, y + j, k); };
+const chart = (g, rows, x, y, k) => rows.forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== '.') put(g, x + i, y + j, ch === '#' ? k : ch); }));
+
+const DEER = [
+  ['....#.#..#', '....##.#.#', '.....####.', '......##..', '......####', '#.....###.', '.########.', '.#######..', '.#######..', '.#.#..#.#.', '#..#..#..#'],
+  ['....#.#..#', '....##.#.#', '.....####.', '......##..', '......####', '#.....###.', '.########.', '.#######..', '.#######..', '..##..##..', '..##..##..'],
+];
+const STAR = ['....#.#....', '...##.##...', '..###.###..', '.#.##.##.#.', '####.#.####', '....###....', '####.#.####', '.#.##.##.#.', '..###.###..', '...##.##...', '....#.#....'];
+const DIGIT = { 2: ['###', '..#', '###', '#..', '###'], 0: ['###', '#.#', '#.#', '#.#', '###'], 7: ['###', '..#', '.#.', '.#.', '.#.'] };
+const GROUND = 76;
+
+// Collar
+for (let x = 0; x < W; x++) { put(base, x, 0, 'r'); put(base, x, 1, x % 4 < 2 ? 'c' : 'r'); put(base, x, 2, x % 4 < 2 ? 'r' : 'c'); put(base, x, 3, 'r'); }
+// Light flecks, as in Norwegian sweaters
+for (let y = 7; y < GROUND; y += 5) for (let x = (y % 2) * 4 + 2; x < W; x += 8) put(base, x, y, 'm');
+// Big stars round the task card
+for (const [x, y, k] of [[2, 26, 'c'], [147, 26, 'c'], [118, 6, 'c'], [134, 6, 'r'], [102, 6, 'r']]) chart(base, STAR, x, y, k);
+// Town
+const house = (x, w, h, k, light) => {
+  rect(x, GROUND - h, w, h, k);
+  for (let i = 0; i <= w / 2; i++) { rect(x + i, GROUND - h - 1 - i, w - 2 * i, 1, k); put(base, x + i - 1, GROUND - h - 1 - i, 'c'); put(base, x + w - i, GROUND - h - 1 - i, 'c'); }
+  for (let y = GROUND - h + 1; y < GROUND - 2; y += 4) for (let i = x + 1; i < x + w - 1; i += 3) rect(i, y, 1, 2, light);
+};
+[[20, 9, 14, 'r', 'y'], [30, 7, 9, 'c', 'r'], [38, 9, 17, 'm', 'y'], [80, 9, 13, 'r', 'c'], [90, 7, 18, 'm', 'y'], [122, 9, 12, 'c', 'r'], [132, 7, 16, 'r', 'y']].forEach((q) => house(...q));
+for (let i = 0; i < 6; i++) rect(51 + i * 5, GROUND - 11, 2, 11, 'y');
+rect(50, GROUND - 14, 29, 3, 'y'); rect(56, GROUND - 17, 17, 2, 'y'); rect(50, GROUND - 15, 29, 1, 'c'); rect(56, GROUND - 18, 17, 1, 'c');
+chart(base, ['.#.#.#.#.', '#########', '.#.#.#.#.'], 60, GROUND - 21, 'm');
+rect(99, GROUND - 10, 21, 10, 's'); for (let i = 0; i < 6; i++) rect(101 + i * 3.4, GROUND - 7, 1, 4, 'r');
+for (let i = 0; i < 8; i++) { const h = Math.round(7 * Math.sqrt(1 - (i / 8) ** 2)); rect(109 - h, GROUND - 11 - i, 2 * h + 1, 1, i ? 'm' : 'c'); }
+rect(109, GROUND - 22, 1, 4, 'y');
+rect(142, GROUND - 22, 2, 22, 'c'); rect(141, GROUND - 8, 4, 8, 'c');
+chart(base, ['..##..', '.####.', '######', 'rrrrrr', '######', '.####.', '..##..'], 140, GROUND - 28, 'c');
+for (let i = 0; i < 9; i++) rect(142, GROUND - 37 + i, 2, 1, i % 4 < 2 ? 'r' : 'c');
+// Firs with lights that change colour
+const bulbs = [];
+const fir = (x, n) => { rect(x, GROUND, 1, 2, 'n'); for (let i = 0; i < n; i++) { const h = Math.floor(i / 2) - Math.floor(i / 6) * 1; rect(x - h, GROUND - n + i, 2 * h + 1, 1, i % 6 === 5 ? 'c' : 'd'); if (i % 3 === 2) for (let k = -h + 1; k < h; k += 3) bulbs.push([x + k, GROUND - n + i, bulbs.length]); } chart(base, ['.y.', 'yyy', '.y.'], x - 1, GROUND - n - 2, 'y'); };
+fir(10, 26); fir(152, 24);
+// Snow and the hem pattern
+for (let y = GROUND; y < H; y++) for (let x = 0; x < W; x++) {
+  if (y === GROUND && Math.sin(x / 6) + Math.sin(x / 2.3) > 0.9) continue;
+  put(base, x, y, 'c');
+}
+for (let x = 0; x < W; x++) {
+  const z = Math.abs((x % 12) - 6);
+  put(base, x, 89, 'r'); put(base, x, 98, 'r');
+  for (const k of [0, 1]) { put(base, x, 90 + z + k, k ? 'r' : 'g'); }
+  if (z === 6) { put(base, x, 92, 'y'); put(base, x, 91, 'y'); }
+}
+[...'2027'].forEach((ch, i) => chart(base, DIGIT[ch], 73 + i * 4, GROUND - 30, 'y'));
+
+const flakes = Array.from({ length: 75 }, () => ({ x: rnd(W), y: rnd(GROUND), v: rnd(0.5, 0.2) }));
+let tick = 0;
+function knit() {
+  const g = base.map((r) => [...r]);
+  for (const [x, y, i] of bulbs) put(g, x, y, ['y', 'r', 'c', 'd'][(i * 3 + (tick >> 3)) % 4]);
+  for (const f of flakes) {
+    if (tick) { f.y += f.v; if (f.y > GROUND) { f.y = 4; f.x = rnd(W); } f.x = (f.x + Math.sin(tick / 14 + f.v * 40) * 0.12 + W) % W; }
+    put(g, f.x, f.y, 'c');
+  }
+  // Five deer walk along the hem, one stitch at a time
+  for (let i = 0; i < 5; i++) chart(g, DEER[(tick >> 2) % 2], ((tick >> 2) + i * 34) % (W + 10) - 10, GROUND + 1, i % 2 ? 'g' : 'r');
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (g[y][x] !== shown[y][x]) { shown[y][x] = g[y][x]; c.drawImage(stitch[g[y][x]], x * SW, y * SH, SW, SH); }
+  tick++;
+}
+knit();
+if (!calm) setInterval(knit, 90);
+</script>
+</body>
+</html>

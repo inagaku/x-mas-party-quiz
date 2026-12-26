@@ -1,692 +1,591 @@
-// The Christmas market behind the TV and the phones: a small canvas, drawn in art pixels and
-// enlarged by CSS. Decoration only: nothing here knows or shows anything about the game.
+// The Christmas market behind the TV and the phones, painted on a canvas like a postcard of the
+// sixties. Decoration only: nothing here knows or shows anything about the game.
+// The drawings are SVG markup (market.js, people.js, animals.js). What stands still is painted
+// once into layers; what moves is painted in every frame.
+import { bear, NAMES as ANIMALS, rider } from './animals.js';
+import { CAFES, PHONE, rocket, tram, TV, wheel } from './market.js';
+import { cafe, COUNT, person } from './people.js';
 
-const TICK_MS = 80;
-const INK = '#1a1733';
-const GLOW = '#ffd27a';
-const SKY = ['#10142e', '#161c40', '#20285a', '#352e6a', '#5a366f', '#8f406c', '#cb5a5f', '#f08a55'];
-const WALLS = ['#2c3566', '#43326a', '#27456f', '#54355f', '#363c78'];
+const FRAME_MS = 30; // at most about 30 frames a second
 const BRIGHT = ['#ffc145', '#ff5d6c', '#7fe0b0', '#8fb8ff', '#fff'];
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-
-const hash = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+const between = (a, b) => a + Math.random() * (b - a);
 const pick = (items) => items[Math.floor(Math.random() * items.length)];
-const dither = (x, y, amount) => amount > (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
 
-// --- Animals and Santa: one letter per pixel, two frames of legs ---
-
-const COLOURS = {
-  k: INK, o: '#f07f3c', w: '#fff', y: '#ffc145', g: '#8f9cc8', r: '#d8344a', p: '#ff9a6b',
-  b: '#8a5230', t: '#d9a06a', n: '#a4693c', e: '#2f9e6b',
-};
-const walker = (body, legsA, legsB) => [[...body, ...legsA], [...body, ...legsB]];
-const FOX = walker([
-  '............o..o..',
-  'wo..........oooo..',
-  'wwoo........okooo.',
-  '.oooo.ooooooooowwk',
-  '..oooooooooooowww.',
-  '....oooooooooow...',
-  '....ooooooooo.....',
-], ['....oo.o..oo.o....', '....k..k..k..k....'], ['.....oo....oo.....', '.....kk....kk.....']);
-const CAT = walker([
-  '........k..k',
-  'k.......kkkk',
-  'k.......kyky',
-  '.k......kkkk',
-  '.kkkkkkkkkk.',
-  '..kkkkkkkk..',
-  '..kkkkkkkk..',
-], ['..k.k..k.k..'], ['...kk...kk..']);
-const PIGEON = walker([
-  '.....ggg.',
-  '.....gkgy',
-  '.....rrr.',
-  'gg..ggrg.',
-  'gggggggg.',
-  '.gggggg..',
-  '..gggg...',
-], ['...p.p...'], ['..p...p..']);
-const BEAR = walker([
-  '.......ww....',
-  '.....rrrww...',
-  '....rrrrr....',
-  '...wwwwwww...',
-  '..bbbbbbbbb..',
-  '..bbkbbbkbb..',
-  '..bbbtttbbb..',
-  '...bbtktbb...',
-  '...eeeeeee...',
-  '..bbbbbbbbb..',
-  '.bbbbtttbbbb.',
-  '.bbbtttttbbb.',
-  '.b.btttttb.b.',
-  '...btttttb...',
-  '...bbbbbbb...',
-], ['...bbb.bbb...', '...bb...bb...'], ['....bbbbb....', '....bb.bb....']);
-const BEAR_WAVES = BEAR.map((frame, i) => frame.map((row, y) => (
-  y === 6 + i ? `${row.slice(0, 11)}bb` : y === 7 + i || y === 8 + i ? `${row.slice(0, 10)}bbb` : y > 9 && y < 13 ? `${row.slice(0, 10)}...` : row)));
-const DEER = walker([
-  '.......k.k.',
-  '........kk.',
-  '........nnr',
-  'n......nnn.',
-  '.nnnnnnnn..',
-  '.nnnnnnn...',
-], ['.n.n..n.n..'], ['n..n..n..n.']);
-const SLEIGH = [
-  '......ww.......',
-  '.....rrr.......',
-  '.....wpw.......',
-  '.ee..rwr.......',
-  'eyye.rrrr......',
-  'rrrrrrrrrrr..r.',
-  '.rrrrrrrrrrrr..',
-  '..rrrrrrrrrr...',
-  '...y.....y.....',
-  '.yyyyyyyyyyyy..',
-];
-
-// Letters for the signs, 5 rows high: one number per row, its bits are the pixels. N, M and W are wider than 3.
-const LETTERS = {
-  A: [2, 5, 7, 5, 5], B: [6, 5, 6, 5, 6], C: [3, 4, 4, 4, 3], D: [6, 5, 5, 5, 6], E: [7, 4, 6, 4, 7], G: [3, 4, 5, 5, 3], H: [5, 5, 7, 5, 5],
-  I: [7, 2, 2, 2, 7], K: [5, 5, 6, 5, 5], L: [4, 4, 4, 4, 7], M: [17, 27, 21, 17, 17], N: [9, 13, 11, 9, 9], R: [6, 5, 6, 5, 5],
-  S: [3, 4, 2, 1, 6], T: [7, 2, 2, 2, 2], U: [5, 5, 5, 5, 7], W: [17, 17, 21, 21, 10], 0: [7, 5, 5, 5, 7], 2: [7, 1, 7, 4, 7], 7: [7, 1, 2, 2, 2],
-};
-const letterWidth = (ch) => Math.max(3, 32 - Math.clz32(Math.max(...LETTERS[ch])));
-const textWidth = (word) => [...word].reduce((sum, ch) => sum + letterWidth(ch) + 1, -1);
-
-// --- Drawing on a canvas context in whole pixels ---
-
-function pen(c) {
-  const rect = (x, y, w, h, colour) => { c.fillStyle = colour; c.fillRect(Math.round(x), Math.round(y), w, h); };
-  const disc = (cx, cy, r, colour) => {
-    for (let y = -r; y <= r; y++) {
-      const half = Math.floor(Math.sqrt(r * r - y * y + r * 0.6));
-      rect(cx - half, cy + y, 2 * half + 1, 1, colour);
-    }
-  };
-  const line = (x0, y0, x1, y1, colour) => {
-    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
-    for (let i = 0; i <= n; i++) rect(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n, 1, 1, colour);
-  };
-  const sprite = (rows, x, y, flip = false) => rows.forEach((row, j) => [...row].forEach((ch, i) => {
-    if (ch !== '.') rect(x + (flip ? row.length - 1 - i : i), y + j, 1, 1, COLOURS[ch]);
-  }));
-  const text = (word, x, y, colour, size = 1) => {
-    for (const ch of word) {
-      const w = letterWidth(ch);
-      LETTERS[ch].forEach((bits, j) => {
-        for (let i = 0; i < w; i++) if (bits & (1 << (w - 1 - i))) rect(x + i * size, y + j * size, size, size, colour);
-      });
-      x += (w + 1) * size;
-    }
-  };
-  return { rect, disc, line, sprite, text };
-}
-
-// --- The town, drawn once. Every building stands on the line y = base. ---
-
-function sky(p, w, h, colours) {
-  for (let y = 0; y < h; y++) {
-    const at = Math.min(colours.length - 1.001, (y / h) ** 1.25 * (colours.length - 1));
-    const n = Math.floor(at);
-    p.rect(0, y, w, 1, colours[n]);
-    for (let x = 0; x < w; x++) if (dither(x, y, at - n)) p.rect(x, y, 1, 1, colours[n + 1]);
-  }
-}
-
-function house(p, x, base, w, height, seed) {
-  const wall = WALLS[seed % WALLS.length];
-  const top = base - height;
-  p.rect(x, top, w, height, wall);
-  p.rect(x + w - 2, top, 2, height, '#1d2350');
-  if (seed % 3 === 0) { // stepped gable
-    for (let i = 0; i < 4; i++) {
-      p.rect(x + 2 + i * 3, top - 3 - i * 3, w - 4 - i * 6, 3, wall);
-      p.rect(x + 2 + i * 3, top - 4 - i * 3, 3, 1, '#fff');
-      p.rect(x + w - 5 - i * 3, top - 4 - i * 3, 3, 1, '#fff');
-    }
-  } else if (seed % 3 === 1) { // steep roof
-    const slope = Math.floor(w / 2);
-    for (let i = 0; i < slope; i++) {
-      p.rect(x + i, top - 1 - Math.floor(i * 0.8), w - 2 * i, 1, '#6b2f4c');
-      p.rect(x + i - 1, top - 2 - Math.floor(i * 0.8), 2, 2, '#fff');
-      p.rect(x + w - i - 1, top - 2 - Math.floor(i * 0.8), 2, 2, '#fff');
-    }
-  } else { // flat roof with a chimney
-    p.rect(x + 4, top - 6, 4, 6, wall);
-    p.rect(x + 3, top - 7, 6, 2, '#fff');
-    p.rect(x - 1, top - 2, w + 2, 2, '#fff');
-  }
-  for (let j = 0; j * 8 < height - 10; j++) {
-    for (let i = 0; i * 6 < w - 7; i++) {
-      const r = hash(seed * 31 + j * 7 + i * 3);
-      p.rect(x + 3 + i * 6, top + 4 + j * 8, 3, 4, r > 0.72 ? '#1d2350' : r > 0.5 ? '#ff9d5c' : GLOW);
-      p.rect(x + 2 + i * 6, top + 8 + j * 8, 5, 1, '#dfe7fb');
-    }
-  }
-}
-
-function gate(p, x, base) {
-  const [stone, dark] = ['#d9b08a', '#a47a68'];
-  p.rect(x + 4, base - 28, 72, 28, '#6b3f52');
-  p.rect(x + 34, base - 28, 12, 28, '#ffb765');
-  for (const at of [0, 13, 26, 46, 59, 72]) {
-    p.rect(x + at, base - 28, 8, 28, stone);
-    p.rect(x + at + 5, base - 28, 3, 28, dark);
-    p.rect(x + at - 1, base - 2, 10, 2, dark);
-  }
-  p.rect(x - 2, base - 35, 84, 7, stone);
-  p.rect(x - 2, base - 30, 84, 2, dark);
-  p.rect(x + 14, base - 42, 52, 7, stone);
-  p.rect(x + 14, base - 37, 52, 1, dark);
-  p.rect(x - 2, base - 36, 16, 1, '#fff');
-  p.rect(x + 66, base - 36, 16, 1, '#fff');
-  p.rect(x + 14, base - 43, 52, 1, '#fff');
-  // Four horses and the goddess
-  const green = '#6fb59c';
-  for (const at of [26, 32, 44, 50]) {
-    p.rect(x + at, base - 47, 4, 3, green);
-    p.rect(x + at + (at < 40 ? 0 : 3), base - 50, 2, 4, green);
-    p.rect(x + at, base - 44, 1, 1, green);
-    p.rect(x + at + 3, base - 44, 1, 1, green);
-  }
-  p.rect(x + 38, base - 52, 4, 9, green);
-  p.rect(x + 39, base - 55, 2, 3, green);
-  p.rect(x + 36, base - 51, 8, 1, green);
-  p.rect(x + 42, base - 58, 1, 7, GLOW);
-}
-
-function reichstag(p, x, base) {
-  const [stone, dark] = ['#8c86a8', '#665f8c'];
-  p.rect(x, base - 24, 70, 24, stone);
-  for (const at of [0, 62]) {
-    p.rect(x + at, base - 32, 8, 32, stone);
-    p.rect(x + at, base - 33, 8, 2, '#fff');
-  }
-  p.rect(x + 8, base - 25, 54, 2, '#fff');
-  p.rect(x + 25, base - 28, 20, 28, stone);
-  for (let i = 0; i < 6; i++) p.rect(x + 25 + i * 2, base - 29 - i, 20 - i * 4 > 0 ? 20 - i * 4 : 1, 1, i % 2 ? stone : '#fff');
-  for (let i = 0; i < 5; i++) p.rect(x + 27 + i * 4, base - 22, 2, 22, dark);
-  for (const at of [3, 11, 18, 48, 55, 65]) {
-    p.rect(x + at, base - 19, 3, 5, GLOW);
-    p.rect(x + at, base - 10, 3, 5, GLOW);
-  }
-  // Glass dome
-  for (let i = 0; i < 11; i++) {
-    const half = Math.round(Math.sqrt(121 - i * i));
-    p.rect(x + 35 - half, base - 35 - i, 2 * half, 1, i % 3 ? '#ffdca0' : '#c99a86');
-  }
-  p.rect(x + 34, base - 46, 1, 12, '#c99a86');
-}
-
-function cathedral(p, x, base) {
-  const [stone, dark, copper] = ['#77719c', '#565084', '#4fa08c'];
-  p.rect(x, base - 26, 56, 26, stone);
-  p.rect(x + 14, base - 36, 28, 36, stone);
-  for (const at of [0, 46]) {
-    p.rect(x + at, base - 36, 10, 36, stone);
-    p.disc(x + at + 5, base - 37, 4, copper);
-    p.rect(x + at, base - 37, 10, 2, '#fff');
-    p.rect(x + at + 5, base - 46, 1, 5, GLOW);
-  }
-  for (let i = 0; i < 15; i++) {
-    const half = Math.round(14 * Math.sqrt(1 - (i / 15) ** 2));
-    p.rect(x + 28 - half, base - 37 - i, 2 * half, 1, copper);
-    p.rect(x + 28 + half - 4, base - 37 - i, 3, 1, '#33796f');
-  }
-  p.rect(x + 14, base - 37, 28, 1, '#fff');
-  p.rect(x + 20, base - 50, 9, 1, '#fff');
-  p.rect(x + 25, base - 57, 6, 6, stone);
-  p.rect(x + 27, base - 62, 2, 5, copper);
-  p.rect(x + 27, base - 68, 1, 7, GLOW);
-  p.rect(x + 25, base - 66, 5, 1, GLOW);
-  for (const at of [4, 17, 23, 32, 38, 50]) p.rect(x + at, base - 22, 2, 8, GLOW);
-  p.rect(x + 24, base - 12, 8, 12, dark);
-  p.rect(x + 26, base - 10, 4, 10, GLOW);
-}
-
-function tvTower(p, x, base, height) {
-  const ball = base - Math.round(height * 0.66);
-  for (let y = ball; y < base; y++) {
-    const half = 1 + Math.floor(((y - ball) / (base - ball)) ** 2 * 4);
-    p.rect(x - half, y, 2 * half + 1, 1, '#b7b4d6');
-    p.rect(x + 1, y, half, 1, '#7d79a8');
-  }
-  p.disc(x, ball, 8, '#d5d3ec');
-  p.rect(x + 2, ball - 5, 5, 11, '#9a97c4');
-  p.rect(x - 8, ball, 17, 2, INK);
-  for (let i = -7; i < 8; i += 2) p.rect(x + i, ball, 1, 1, GLOW);
-  p.rect(x - 5, ball - 8, 11, 1, '#fff');
-  p.rect(x - 1, ball - 18, 3, 10, '#b7b4d6');
-  for (let y = base - height; y < ball - 18; y++) p.rect(x, y, 1, 1, Math.floor(y / 4) % 2 ? '#fff' : '#d8344a');
-}
-
-function fir(p, x, base, tiers) {
-  p.rect(x - 2, base - 5, 5, 6, '#6b4028');
-  let y = base - 5;
-  for (let t = 0; t < tiers; t++) {
-    const wide = (tiers - t) * 3 + 3;
-    for (let i = 0; i < 9; i++) {
-      const half = Math.max(1, Math.round(wide * (1 - i / 12)));
-      p.rect(x - half, y - i, 2 * half + 1, 1, i < 2 ? '#174f4b' : '#23705c');
-      p.rect(x + Math.floor(half / 3), y - i, half - Math.floor(half / 3), 1, '#174f4b');
-    }
-    p.rect(x - wide, y - 1, 4, 2, '#fff');
-    p.rect(x - wide + 4, y, 3, 1, '#dfe7fb');
-    p.rect(x + wide - 3, y - 1, 4, 2, '#dfe7fb');
-    y -= 7;
-  }
-  return y;
-}
-
-function stall(p, x, base, sign, [a, b], goods) {
-  // Timber, a lit inside, a seller, goods on the counter
-  p.rect(x + 2, base - 26, 40, 26, '#4a2418');
-  p.rect(x + 4, base - 24, 36, 13, '#ffb35a');
-  p.rect(x + 4, base - 24, 36, 3, '#c9743c');
-  p.rect(x + 19, base - 20, 6, 6, '#ffd9b8');
-  p.rect(x + 18, base - 22, 8, 2, a);
-  p.rect(x + 20, base - 18, 1, 1, INK);
-  p.rect(x + 23, base - 18, 1, 1, INK);
-  p.rect(x + 17, base - 14, 10, 3, a);
-  for (let i = 0; i < 5; i++) {
-    const at = x + 6 + (i > 1 ? 14 : 0) + i * 4;
-    p.rect(at, base - 14, 3, 3, goods[i % goods.length]);
-    p.rect(at, base - 14, 1, 1, '#fff');
-  }
-  p.rect(x, base - 11, 44, 3, '#a4623a');
-  for (let i = 0; i < 5; i++) p.rect(x + 3 + i * 8, base - 8, 7, 8, i % 2 ? '#7a4226' : '#8a4e2e');
-  // Striped awning with a scalloped edge and snow on it
-  for (let i = 0; i < 12; i++) {
-    const colour = i % 2 ? b : a;
-    p.rect(x - 2 + i * 4, base - 31, 4, 7, colour);
-    p.rect(x - 1 + i * 4, base - 24, 2, 1, colour);
-  }
-  p.rect(x - 1, base - 33, 46, 2, '#fff');
-  p.rect(x + 1, base - 34, 42, 1, '#fff');
-  for (const at of [2, 11, 23, 37]) p.rect(x + at, base - 31, 4, 1, '#fff');
-  // Sign
-  const w = textWidth(sign) + 4;
-  const left = x + 22 - Math.floor(w / 2);
-  p.rect(left, base - 43, w, 9, INK);
-  p.rect(left + 1, base - 42, w - 2, 7, '#7a4226');
-  p.text(sign, left + 2, base - 41, '#ffe2a8');
-  p.rect(left, base - 44, w, 1, '#fff');
-}
-
-function ground(p, w, h, top, lamps) {
-  for (let x = 0; x < w; x++) {
-    const y = top + Math.round(Math.sin(x / 17) * 1.3 + Math.sin(x / 7) * 0.7);
-    p.rect(x, y, 1, h - y, '#e6ecff');
-    for (let j = y; j < h; j++) {
-      const lit = Math.max(0, ...lamps.map((at) => 1 - Math.hypot((x - at) / 34, (j - top) / 11)));
-      const shade = 0.1 + 0.5 * ((j - top) / (h - top)) + 0.18 * Math.sin(x / 23 + j / 5);
-      if (dither(x, j, lit)) p.rect(x, j, 1, 1, '#ffe0ac');
-      else if (dither(x, j, shade)) p.rect(x, j, 1, 1, '#c3cff2');
-    }
-  }
-}
-
-// --- What lives in the scene. A visitor draws itself at age t and says whether it stays. ---
-
-const across = (t, speed, w, size) => -size + t * speed <= w;
-// Walks in from one side; everyone who walks can be startled into a hop by a tap.
-function walk(frames, { speed = 1, y, pause = null, still = frames }) {
-  const [w, flip] = [frames[0][0].length, Math.random() < 0.5];
-  let steps = 0;
-  return {
-    draw(p, s) {
-      const x = flip ? s.w - steps * speed : steps * speed - w;
-      const resting = pause && Math.abs(x - s.w * pause.at) < speed && pause.left-- > 0;
-      if (!resting) steps++;
-      this.x = x + w / 2;
-      this.y = y;
-      const set = resting ? still : frames;
-      const frame = set[Math.floor((resting ? pause.left : steps) / 3) % 2];
-      if (this.hop > 0) this.hop--;
-      p.sprite(frame, x, y - frame.length - [0, 3, 5, 6, 6, 5, 3][this.hop ?? 0], flip);
-      return across(steps, speed, s.w, w);
-    },
-  };
-}
-
-const VISITORS = {
-  fox: (s) => ({ layer: 'near', ...walk(FOX, { speed: 2, y: s.top + 12, pause: { at: 0.3 + Math.random() * 0.4, left: 26 }, still: [FOX[0], FOX[0]] }) }),
-  bear: (s) => ({ layer: 'near', ...walk(BEAR, { y: s.top + 13, pause: { at: 0.25 + Math.random() * 0.5, left: 40 }, still: [BEAR_WAVES[0], BEAR[0]] }) }),
-  pigeons: (s) => {
-    const flock = [0, 1, 2].map((i) => walk(PIGEON, { y: s.top + 9 + i * 3, speed: 0.8 + i * 0.12, pause: { at: 0.3 + i * 0.17, left: 20 } }));
-    return {
-      layer: 'near',
-      draw(p, scene) {
-        const stay = flock.map((bird) => { if (this.hop > 0) bird.hop = this.hop; return bird.draw(p, scene); });
-        this.hop = 0;
-        ({ x: this.x, y: this.y } = flock[1]);
-        return stay.some(Boolean);
-      },
-    };
-  },
-  cat: (s) => ({ layer: 'far', ...walk(CAT, { speed: 1, y: s.roof, pause: { at: 0.4 + Math.random() * 0.2, left: 30 }, still: [CAT[0], CAT[0]] }) }),
-  santa: (s) => {
-    const y = s.h * 0.2;
-    return {
-      layer: 'sky',
-      draw(p, { w }, t) {
-        const x = t * 1.8 - 60;
-        const bob = (n) => Math.round(Math.sin(t / 5 + n) * 2);
-        p.line(x + 13, y + bob(0) + 5, x + 46, y + bob(1) + 4, '#ffd27a');
-        p.sprite(SLEIGH, x, y + bob(0));
-        p.sprite(DEER[t >> 2 & 1], x + 21, y + bob(0.6));
-        p.sprite(DEER[(t >> 2 & 1) ^ 1], x + 37, y + bob(1));
-        for (let i = 1; i < 9; i++) if ((t + i) % 3) p.rect(x - i * 4, y + 8 + bob(i / 2), 1, 1, i % 2 ? GLOW : '#fff');
-        return x < w;
-      },
-    };
-  },
-  star: (s) => {
-    const [x, y] = [s.w * (0.1 + Math.random() * 0.5), s.h * (0.08 + Math.random() * 0.12)];
-    return {
-      layer: 'sky',
-      draw(p, _s, t) {
-        for (let i = 0; i < 12; i++) p.rect(x + t * 5 - i * 2, y + t * 1.6 - i * 0.7, i < 3 ? 2 : 1, 1, i < 5 ? '#fff' : '#8fb8ff');
-        return t < 18;
-      },
-    };
-  },
-  tram: (s) => ({
-    layer: 'far',
-    draw(p, { w, top }, t) {
-      const x = w - t * 2.2;
-      for (const car of [0, 46]) {
-        p.rect(x + car, top - 20, 44, 17, '#ffc62e');
-        p.rect(x + car, top - 21, 44, 1, '#fff');
-        p.rect(x + car, top - 8, 44, 2, INK);
-        for (let i = 0; i < 5; i++) {
-          p.rect(x + car + 3 + i * 8, top - 18, 6, 8, '#fff0c4');
-          if (hash(i + car) > 0.4) p.rect(x + car + 5 + i * 8, top - 14, 3, 4, '#5a366f');
-        }
-        p.rect(x + car + 5, top - 3, 6, 3, INK);
-        p.rect(x + car + 32, top - 3, 6, 3, INK);
-      }
-      p.line(x + 24, top - 22, x + 30, top - 29, '#8f9cc8');
-      p.rect(x - 1, top - 9, 2, 2, '#fff');
-      return x > -100;
-    },
-  }),
-  gust: () => ({ layer: 'sky', draw(_p, s, t) { s.wind = Math.sin((t / 70) * Math.PI) * 2.6; return t < 70; } }),
-  firework: (s) => { s.launch(); return { layer: 'sky', draw: () => false }; },
-};
-
-// Names of the visitors, never the same twice in a row.
-export function nextVisitor(previous, names = Object.keys(VISITORS)) {
+// A guest's name, never the same twice in a row.
+export function nextVisitor(previous, names = ANIMALS) {
   return pick(names.filter((name) => name !== previous));
+}
+
+// --- SVG markup on a canvas ---
+
+// Every shape as path data: old phones have no roundRect.
+const oval = (x, y, rx, ry) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0z`;
+const SHAPES = {
+  path: (el) => el.getAttribute('d'),
+  circle: (_el, n) => oval(n('cx'), n('cy'), n('r'), n('r')),
+  ellipse: (_el, n) => oval(n('cx'), n('cy'), n('rx'), n('ry')),
+  rect(_el, n) {
+    const [x, y, w, h] = ['x', 'y', 'width', 'height'].map(n);
+    const r = Math.min(n('rx'), w / 2, h / 2);
+    const turn = (dx, dy) => `a${r} ${r} 0 0 1 ${dx} ${dy}`;
+    return r ? `M${x + r} ${y}h${w - 2 * r}${turn(r, r)}v${h - 2 * r}${turn(-r, r)}h${2 * r - w}${turn(-r, -r)}v${2 * r - h}${turn(r, -r)}z` : `M${x} ${y}h${w}v${h}h${-w}z`;
+  },
+};
+
+function read(el, inherited) {
+  const own = (name) => el.getAttribute(name) ?? inherited[name];
+  const n = (name) => parseFloat(el.getAttribute(name) ?? 0);
+  const m = el.transform?.baseVal.consolidate()?.matrix;
+  const style = Object.fromEntries(['fill', 'stroke'].map((name) => [name, own(name)]));
+  const node = { classes: el.classList, m: m && [m.a, m.b, m.c, m.d, m.e, m.f], alpha: parseFloat(el.getAttribute('opacity') ?? 1), ...style };
+  if (SHAPES[el.localName]) {
+    node.path = new Path2D(SHAPES[el.localName](el, n));
+    node.width = n('stroke-width') || 1;
+    node.cap = el.getAttribute('stroke-linecap') ?? 'butt';
+    node.join = el.getAttribute('stroke-linejoin') ?? 'miter';
+    node.dash = (el.getAttribute('stroke-dasharray') ?? '').split(' ').filter(Boolean).map(Number);
+  } else if (el.localName === 'text') {
+    Object.assign(node, { text: el.textContent, x: n('x'), y: n('y'), centred: el.hasAttribute('text-anchor'), font: `${el.getAttribute('font-weight')} ${n('font-size')}px ${el.getAttribute('font-family')}`, spacing: `${n('letter-spacing')}px` });
+  } else node.kids = [...el.children].map((kid) => read(kid, style));
+  return node;
+}
+const parse = (markup) => read(new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`, 'image/svg+xml').documentElement, { fill: '#000', stroke: 'none' });
+
+// pose: { class: (c) => ... } moves the parts of a drawing that carry that class.
+function paint(c, node, pose = {}) {
+  c.save();
+  if (node.m) c.transform(...node.m);
+  for (const name of node.classes) pose[name]?.(c);
+  c.globalAlpha *= node.alpha;
+  if (node.kids) for (const kid of node.kids) paint(c, kid, pose);
+  else if (node.text) {
+    c.font = node.font;
+    c.letterSpacing = node.spacing;
+    c.textAlign = node.centred ? 'center' : 'left';
+    c.fillStyle = node.fill;
+    c.fillText(node.text, node.x, node.y);
+  } else {
+    if (node.fill !== 'none') { c.fillStyle = node.fill; c.fill(node.path); }
+    if (node.stroke !== 'none') {
+      c.strokeStyle = node.stroke;
+      c.lineWidth = node.width;
+      c.lineCap = node.cap;
+      c.lineJoin = node.join;
+      c.setLineDash(node.dash);
+      c.stroke(node.path);
+    }
+  }
+  c.restore();
+}
+
+// --- Movement ---
+
+const ease = (t) => t * t * (3 - 2 * t);
+// Value at t (0 to 1) between the marks [when, value].
+function along(marks, t) {
+  const next = marks.findIndex(([when]) => when > t);
+  if (next < 1) return marks.at(next).at(1);
+  const [[t0, a], [t1, b]] = [marks[next - 1], marks[next]];
+  return a + (b - a) * ease((t - t0) / (t1 - t0));
+}
+const turn = (c, degrees, x, y) => { c.translate(x, y); c.rotate((degrees * Math.PI) / 180); c.translate(-x, -y); };
+const NOD = [[0, 0], [0.06, 6], [0.12, -3], [0.18, 6], [0.24, -3], [0.3, 6], [0.38, -5], [0.46, 0], [1, 0]];
+const TELL = [[0, 0], [0.08, -72], [0.15, -48], [0.22, -72], [0.3, -48], [0.42, 0], [1, 0]];
+const SIP = [[0, 0], [0.7, 0], [0.78, 1], [0.9, 1], [1, 0]];
+
+const nodding = (t) => ({ head: (c) => turn(c, along(NOD, (t / 7) % 1), 0, -66) });
+const steaming = (t) => ({ steam(c) { const k = (1 - Math.cos(t * 1.57)) / 2; c.translate(0, -3 * k); c.globalAlpha *= 1 - 0.6 * k; } });
+const talking = (t) => ({ ...nodding(t), ...steaming(t), arm: (c) => turn(c, along(TELL, (t / 7) % 1), 1, -57) });
+const walking = (t) => {
+  const swing = 17 * Math.cos(t * 5);
+  return {
+    ...steaming(t),
+    a: (c) => turn(c, swing, 0, -28),
+    b: (c) => turn(c, -swing, 0, -28),
+    arm: (c) => turn(c, -swing, 1, -57),
+    who: (c) => c.translate(0, -1.6 * Math.abs(Math.sin(t * 5))),
+  };
+};
+// Each friend at a table nods and sips in their own time.
+const dining = (t, seed) => {
+  let own = t + seed;
+  return {
+    ...steaming(t),
+    friend: () => { own += 3.3; },
+    head: (c) => turn(c, along(NOD, (own / 7) % 1), 0, -66),
+    sip(c) { const k = along(SIP, (own / 8) % 1); c.translate(-5 * k, -7 * k); turn(c, -16 * k, 1, -57); },
+  };
+};
+
+// The top of the snow hill in front, as three curves: [from, to, y0, bend, y1].
+const HILL = [[-20, 640, 738, 700, 738], [640, 1240, 738, 776, 740], [1240, 1620, 740, 704, 722]];
+function hill(x) {
+  const [x0, x1, y0, bend, y1] = HILL.find((h) => x <= h[1]) ?? HILL[2];
+  const t = Math.min(1, Math.max(0, (x - x0) / (x1 - x0)));
+  return (1 - t) ** 2 * y0 + 2 * t * (1 - t) * bend + t * t * y1 + 24;
+}
+
+// --- Guests: play(c, dt) paints a guest dt seconds later and says whether it stays. ---
+
+function flower(c, x, y, r, [a, b], age) {
+  const t = age / 2.1;
+  const size = 1 - (1 - Math.min(1, t * 1.6)) ** 3;
+  c.save();
+  c.translate(x, y + Math.max(0, t - 0.5) * 50);
+  c.scale(size, size);
+  c.globalAlpha = Math.min(1, 2 - 2 * t);
+  c.lineCap = 'round';
+  c.lineWidth = 3.5;
+  for (let i = 0; i < 20; i++) {
+    const long = i % 2 ? r * 0.62 : r;
+    c.fillStyle = c.strokeStyle = i % 2 ? b : a;
+    c.beginPath();
+    c.moveTo(0, -r * 0.2);
+    c.lineTo(0, -long);
+    c.stroke();
+    c.beginPath();
+    c.arc(0, -long - 7, i % 2 ? 3.5 : 5.5, 0, 7);
+    c.fill();
+    c.rotate(Math.PI / 10);
+  }
+  c.restore();
+}
+
+// A paper burst: rises from behind the roofs, or opens at once where someone tapped.
+function burst(x, y, r, from) {
+  const colours = [pick(BRIGHT), pick(BRIGHT)];
+  let age = from ? 0 : 0.8;
+  return {
+    layer: 'sky',
+    play(c, dt) {
+      age += dt;
+      if (age < 0.8) {
+        const rise = y + (from - y) * (1 - age / 0.8) ** 2.2;
+        c.strokeStyle = colours[0];
+        c.lineWidth = 4;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(x, rise);
+        c.lineTo(x, rise + r * 0.6);
+        c.stroke();
+      } else flower(c, x, y, r, colours, age - 0.8);
+      return age < 2.88;
+    },
+  };
+}
+
+function comet(x, y) {
+  const [tilt, size] = [between(0.24, 0.45), between(0.55, 1)];
+  let age = 0;
+  return {
+    layer: 'sky',
+    play(c, dt) {
+      age += dt / 1.5;
+      c.save();
+      c.translate(x, y);
+      c.rotate(tilt);
+      c.scale(size, size);
+      c.translate(620 * age ** 1.6, 0);
+      c.globalAlpha = Math.max(0, Math.min(1, age / 0.15, (1 - age) / 0.3));
+      paint(c, COMET());
+      c.restore();
+      return age < 1;
+    },
+  };
+}
+// Drawings are read when first needed: Node tests import this file and have no DOM.
+const once = (make) => { let made; return () => (made ??= make()); };
+const COMET = once(() => parse('<path d="M0 0L-190 -7Q-200 0 -190 7z" fill="#8fb8ff" opacity=".55"/><path d="M0 0L-110 -4V4z" fill="#fff"/><path d="M0 -17Q2 -2 17 0Q2 2 0 17Q-2 2 -17 0Q-2 -2 0 -17z" fill="#fff3c4"/>'));
+const TRAM = once(() => parse(tram));
+const BEAR = once(() => parse(bear));
+const ROCKET = once(() => parse(rocket));
+
+function puff(x, y) {
+  const bits = Array.from({ length: 12 }, () => ({ x, y, vx: between(-90, 90), vy: between(-190, -60), r: between(3, 7) }));
+  let age = 0;
+  return {
+    layer: 'slope',
+    play(c, dt) {
+      age += dt;
+      c.fillStyle = '#fff';
+      for (const b of bits) {
+        b.x += b.vx * dt;
+        b.y += (b.vy += 420 * dt) * dt;
+        c.beginPath();
+        c.arc(b.x, b.y, Math.max(0, b.r * (1 - age)), 0, 7);
+        c.fill();
+      }
+      return age < 1;
+    },
+  };
+}
+
+// An animal crosses on skis or a snowboard. Two jumps in a run: a full row of twelve snowmen hides whoever stays on the ground.
+function run(name) {
+  const board = Math.random() < 0.5;
+  const drawing = parse(rider(name, board ? 'board' : 'ski'));
+  const first = between(150, 260);
+  const jumps = [first, first + between(610, 700)].map((from) => ({ from, length: between(440, 520), height: between(95, 120) }));
+  const flip = board ? pick(jumps) : null;
+  const [way, speed] = [pick([1, -1]), between(210, 260)];
+  let gone = -110;
+  let t = 0;
+  return {
+    layer: 'slope',
+    tap() { if (!jumps.some((j) => gone > j.from && gone < j.from + j.length)) jumps.unshift({ from: gone, length: 240, height: 70 }); },
+    play(c, dt) {
+      t += dt;
+      gone += speed * dt;
+      const x = way > 0 ? gone : 1600 - gone;
+      const jump = jumps.find((j) => gone > j.from && gone < j.from + j.length);
+      const u = jump ? (gone - jump.from) / jump.length : 0;
+      const y = hill(x) - (jump ? 4 * jump.height * u * (1 - u) : 0);
+      const slope = (Math.atan2(hill(x + way * 8) - hill(x), 8) * 180) / Math.PI;
+      Object.assign(this, { x, y: y - 40 });
+      c.save();
+      c.translate(x, y);
+      c.scale(way * 0.6, 0.6);
+      // up on the way up, down on the way down; one jump on a snowboard also turns over
+      turn(c, jump ? (u - 0.5) * 44 - (jump === flip ? 360 * ease(u) : 0) : slope, 0, -50);
+      if (!jump) {
+        c.fillStyle = '#fff';
+        for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(-50 - i * 9 - (t * 40 + i * 3) % 6, -4 - (i % 3) * 8, 6 - i * 0.7, 0, 7); c.fill(); }
+      }
+      paint(c, drawing, { tails: (k) => turn(k, 9 * Math.sin(t * 9), 0, -69) });
+      c.restore();
+      return gone < 1720;
+    },
+  };
+}
+
+const TOWN_GUESTS = {
+  // The Berlin bear walks in, stops to wave, and walks on.
+  bear() {
+    const [way, stop] = [pick([1, -1]), between(480, 1120)];
+    let [x, wave, t, hop] = [way > 0 ? -60 : 1660, 5, 0, 0];
+    return {
+      layer: 'market',
+      tap() { hop = 0.5; },
+      play(c, dt) {
+        t += dt;
+        hop = Math.max(0, hop - dt);
+        const waving = wave > 0 && (x - stop) * way >= 0;
+        if (waving) wave -= dt; else x += way * 42 * dt;
+        const y = 728 - 30 * Math.sin(hop * 2 * Math.PI);
+        Object.assign(this, { x, y: y - 60 });
+        c.save();
+        c.translate(x, y);
+        c.scale(way, 1);
+        paint(c, BEAR(), waving ? { wave: (k) => turn(k, -128 + 14 * Math.sin(t * 8), 19, -62) } : walking(t));
+        c.restore();
+        return x > -80 && x < 1680;
+      },
+    };
+  },
+  tram() {
+    let x = 1640;
+    return {
+      layer: 'town',
+      play(c, dt) {
+        x -= 150 * dt;
+        c.save();
+        c.translate(x, 706);
+        paint(c, TRAM());
+        c.restore();
+        return x > -500;
+      },
+    };
+  },
+  gust(s) {
+    let t = 0;
+    return { layer: 'sky', play(_c, dt) { t += dt; s.wind = t < 6 ? Math.sin((t / 6) * Math.PI) * 190 : 0; return t < 6; } };
+  },
+};
+
+// --- People: mostly they stand and talk, now and then a group strolls on. ---
+
+function crowd() {
+  const drawings = Array.from({ length: COUNT }, (_, i) => Object.fromEntries(['', 'gift', 'mug'].map((hold) => [hold, parse(person(i, hold))])));
+  const tables = CAFES.map((one) => ({ x: one[0], drawing: parse(cafe(...one)) }));
+  const groups = [];
+  function company(x) {
+    const here = x !== undefined;
+    const kind = here ? pick(['two', 'two', 'child']) : pick(['one', 'two', 'two', 'child']);
+    const a = Math.floor(Math.random() * COUNT);
+    const b = (a + 1 + Math.floor(Math.random() * (COUNT - 1))) % COUNT;
+    const someone = (i, dx, size, hold = '') => ({ dx, size, drawing: drawings[i][hold], own: between(0, 7) });
+    const way = pick([1, -1]);
+    groups.push({
+      people: kind === 'one' ? [someone(a, 0, 1, pick(['', 'gift', 'mug']))] : [someone(b, 21, kind === 'child' ? 0.66 : 0.97), someone(a, -21, 1)],
+      kind, way, near: Math.random() < 0.5, x: x ?? (way > 0 ? -60 : 1660),
+      speed: between(13, 20), walk: between(10, 40), rest: here ? between(8, 60) : 0, facing: here ? 1 : 0,
+    });
+  }
+  for (const x of [250, 580, 720, 1038, 1340]) company(x + between(-12, 12));
+
+  // Room to stop: on the market, clear of the café tables and of others who are talking.
+  const free = (g) => g.x > 190 && g.x < 1410 && tables.every(({ x }) => Math.abs(x - g.x) > 88)
+    && groups.every((o) => o === g || o.rest <= 0 || Math.abs(o.x - g.x) > 84);
+  function step(g, dt) {
+    if (g.rest > 0) {
+      g.rest -= dt;
+      // one group walks at a time, the others keep talking
+      if (g.rest <= 0 && groups.some((o) => o !== g && o.rest <= 0)) g.rest = between(4, 12);
+      if (g.rest <= 0) g.walk = between(5, 12);
+    } else {
+      g.x += g.way * g.speed * dt;
+      g.walk -= dt;
+      if (g.walk < 0 && free(g)) g.rest = g.kind === 'one' ? between(10, 20) : between(30, 60);
+    }
+    g.facing = Math.min(1, Math.max(0, g.facing + (g.rest > 0 ? dt : -dt) / 0.35));
+  }
+  function show(c, g, t) {
+    c.save();
+    c.translate(g.x, g.near ? 726 : 713);
+    c.scale(g.way, 1);
+    for (const { dx, size, drawing, own } of g.people) {
+      c.save();
+      c.translate(dx, 0);
+      // the one in front turns round to talk
+      c.scale(size * (dx > 0 ? 1 - 2 * ease(g.facing) : 1), size);
+      const pose = g.rest > 0 ? talking(t + own) : walking(t + own);
+      pose.who?.(c);
+      paint(c, drawing, pose);
+      c.restore();
+    }
+    c.restore();
+  }
+  return (c, dt, t) => {
+    for (const g of [...groups]) {
+      step(g, dt);
+      if (g.x < -70 || g.x > 1670) { groups.splice(groups.indexOf(g), 1); company(); }
+    }
+    for (const g of groups) if (!g.near) show(c, g, t);
+    tables.forEach(({ drawing }, i) => paint(c, drawing, dining(t, i * 2.3)));
+    for (const g of groups) if (g.near) show(c, g, t);
+  };
+}
+// Two friends by the stall on the phone.
+function pair() {
+  const friends = [[142, 1, parse(person(0))], [170, -1, parse(person(1))]];
+  return (c, _dt, t) => friends.forEach(([x, way, drawing], i) => {
+    c.save();
+    c.translate(x, 750);
+    c.scale(way * 0.62, 0.62);
+    paint(c, drawing, talking(t + i * 3.5));
+    c.restore();
+  });
 }
 
 // --- The running scene ---
 
-const LAYOUTS = {
+// Behind the town: the rocket's way across the sky as two curves, and the big wheel.
+// It passes below the titles of every round and climbs only at the moon.
+const FLIGHT = [[[-420, 500], [400, 420], [1000, 375]], [[1000, 375], [1500, 337], [2300, -330]]];
+function flight(c, t) {
+  const at = (t / 13) % 2;
+  const [[x0, y0], [x1, y1], [x2, y2]] = FLIGHT[Math.floor(at)];
+  const u = at % 1;
+  const mix = (a, b, d) => (1 - u) ** 2 * a + 2 * u * (1 - u) * b + u * u * d;
+  c.save();
+  c.translate(mix(x0, x1, x2), mix(y0, y1, y2));
+  c.rotate(Math.atan2((1 - u) * (y1 - y0) + u * (y2 - y1), (1 - u) * (x1 - x0) + u * (x2 - x1)));
+  c.scale(1.4, 1.4);
+  paint(c, ROCKET());
+  c.restore();
+}
+const WHEEL = once(() => parse(`<g transform="translate(958 560)">${wheel(112)}</g>`));
+
+const KINDS = {
   tv: {
-    ground: 58,
-    sky: SKY,
-    far(p, w, base) {
-      let x = -4;
-      [[24, 54], [28, 44], [22, 60], [26, 40]].forEach(([wide, tall], i) => { house(p, x, base, wide, tall, i); x += wide; });
-      reichstag(p, 94, base);
-      [[24, 50], [22, 38]].forEach(([wide, tall], i) => { house(p, 232 + i * 24, base, wide, tall, i + 4); });
-      gate(p, 152, base);
-      cathedral(p, 280, base);
-      house(p, 336, base, 24, 46, 6);
-      house(p, 358, base, 28, 36, 8);
-      tvTower(p, 368, base, 150);
-      p.rect(234, base - 74, 40, 15, INK);
-      p.rect(238, base - 59, 1, 6, INK);
-      p.rect(268, base - 59, 1, 6, INK);
-      return { sign: [239, base - 72] };
+    drawing: TV, ground: 700, flakes: 110, people: crowd,
+    behind(c, t) {
+      flight(c, t + 9);
+      const angle = t * 4;
+      paint(c, WHEEL(), { spin: (k) => turn(k, angle, 0, 0), hang: (k) => turn(k, -angle, 0, 0) });
     },
-    near(p, w, base) {
-      stall(p, 46, base, 'GLUHWEIN', ['#d8344a', '#fff'], ['#96203a', '#d8344a']);
-      stall(p, 98, base, 'BRATWURST', ['#2f9e6b', '#fff'], ['#a4562e', '#c97f1e']);
-      stall(p, 242, base, 'LEBKUCHEN', ['#ffc145', '#d8344a'], ['#8a5230', '#ff9aa8', '#8a5230']);
-      stall(p, 294, base, 'MANDELN', ['#4a7fe0', '#fff'], ['#c97f1e', '#8a5230', '#ffc145']);
-    },
-    tree: [21, 9],
-    wheel: [211, 74, 27],
-    lamps: [68, 120, 264, 316],
-    wires: [[36, 144], [144, 238], [238, 346]],
-    steam: [62, 112],
-    folk: 5,
-    flakes: 130,
+    // to the right of the title; at the end of the game anywhere below it
+    rocketRange: [860, 1420], burst: [110, 330, 60, 115], finale: [160, 1440, 260, 440], comet: [120, 900, 20, 170],
+    events: { fireworks: [5, 10, 20], comet: [12, 35, 70], animal: [9, 45, 90], town: [25, 40, 80] },
   },
   phone: {
-    ground: 34,
-    sky: SKY.slice(0, 5),
-    far(p, w, base) {
-      for (let x = -6, i = 0; x < w; i++) { house(p, x, base, 22 + (i % 3) * 3, 34 + (i * 13) % 20, i); x += 22 + (i % 3) * 3; }
-      gate(p, Math.round(w / 2) - 40, base);
-      tvTower(p, w - 12, base, 116);
-      return {};
-    },
-    near(p, w, base) { stall(p, w - 62, base, 'GLUHWEIN', ['#d8344a', '#fff'], ['#96203a', '#d8344a']); },
-    tree: [15, 6],
-    lamps: [40, 100],
-    wires: [[-4, 60], [60, 160]],
-    steam: [90],
-    folk: 1,
-    flakes: 60,
+    drawing: PHONE, ground: 742, flakes: 46, people: pair,
+    rocketRange: [60, 330], burst: [90, 300, 34, 62], finale: [60, 330, 90, 300], comet: [0, 120, 60, 240],
+    events: { comet: [20, 40, 80] },
   },
 };
 
-export function startScene(canvas, kind) {
-  const layout = LAYOUTS[kind];
-  const screen = canvas.getContext('2d');
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const s = { wind: 0, sparks: [] };
-  let layers;
-  let stars;
-  let flakes;
-  let folk;
-  let sign;
-  let tip;
-  let visitor = null;
-  let last = null;
-  let born = 0;
-  let due = 40;
-  let tick = 0;
-  let party = false;
+// Paper grain: fine dark specks, the same tile everywhere.
+const grain = once(() => {
+  const tile = Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
+  const c = tile.getContext('2d');
+  const image = c.createImageData(256, 256);
+  for (let i = 0; i < image.data.length; i += 4) image.data.set([26, 26, 20, Math.random() ** 4 * 45], i);
+  c.putImageData(image, 0, 0);
+  return tile;
+});
 
-  const layer = (draw) => {
-    const c = Object.assign(document.createElement('canvas'), { width: s.w, height: s.h });
-    draw(pen(c.getContext('2d')));
-    return c;
-  };
+export function startScene(canvas, name) {
+  const kind = KINDS[name];
+  const c = canvas.getContext('2d');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const drawings = Object.fromEntries(Object.entries(kind.drawing).map(([key, markup]) => [key, parse(markup)]));
+  const people = kind.people();
+  const s = { wind: 0 };
+  const due = Object.entries(kind.events).map(([event, [first, from, to]]) => ({ event, left: first, from, to }));
+  const last = {};
+  let guests = [];
+  let layers;
+  let flakes;
+  let view;
+  let t = 0;
+  let party = false;
+  let nextLaunch = 0;
+
+  const world = (k) => k.setTransform(view.k, 0, 0, view.k, -view.left * view.k, -view.top * view.k);
+  // Only a layer's own band of the picture is kept, from y0 down to y1.
+  function layer(drawing, y0 = view.top, y1 = view.bottom) {
+    const from = Math.max(0, Math.floor((y0 - view.top) * view.k));
+    const image = Object.assign(document.createElement('canvas'), { width: canvas.width, height: Math.ceil((y1 - view.top) * view.k) - from });
+    const k = image.getContext('2d');
+    world(k);
+    k.translate(0, -from / view.k);
+    paint(k, drawing);
+    k.setTransform(1, 0, 0, 1, 0, 0);
+    k.globalCompositeOperation = 'source-atop';
+    k.fillStyle = k.createPattern(grain(), 'repeat');
+    k.fillRect(0, 0, image.width, image.height);
+    return { image, from };
+  }
 
   function build() {
-    // A phone's art pixel is 3 CSS pixels; the TV's scene always has the same size.
-    [s.w, s.h] = kind === 'tv' ? [384, 240] : [Math.ceil(innerWidth / 3), Math.ceil(innerHeight / 3)];
-    [canvas.width, canvas.height] = [s.w, s.h];
-    s.top = s.h - layout.ground;
-    s.roof = s.top - 40;
-    layers = {
-      sky: layer((p) => {
-        sky(p, s.w, s.top, layout.sky);
-        const [x, y] = kind === 'tv' ? [14, 78] : [s.w - 26, 62];
-        p.disc(x, y, 11, '#ffe9b8');
-        for (const [dx, dy, r] of [[-4, -3, 2], [3, 3, 3], [4, -5, 1], [-5, 5, 1]]) p.disc(x + dx, y + dy, r, '#eec98f');
-      }),
-      far: layer((p) => { ({ sign } = layout.far(p, s.w, s.top + 1)); }),
-      near: layer((p) => {
-        ground(p, s.w, s.h, s.top, layout.lamps);
-        layout.near(p, s.w, s.top + 4);
-        tip = fir(p, layout.tree[0], s.top + 8, layout.tree[1]);
-      }),
-    };
-    stars = Array.from({ length: Math.round(s.w / 5) }, (_, i) => [hash(i) * s.w, hash(i + 99) * s.top * 0.6, i]);
-    flakes = Array.from({ length: layout.flakes }, (_, i) => ({ x: Math.random() * s.w, y: Math.random() * s.h, z: i % 3, turn: Math.random() * 6 }));
-    folk = Array.from({ length: layout.folk }, (_, i) => ({ x: Math.random() * s.w, v: (i % 2 ? 1 : -1) * (0.25 + (i % 3) * 0.1), i }));
-    visitor = null;
+    if (name === 'tv') {
+      // Always 16:10; a 16:9 window cuts off the top of the sky.
+      [canvas.width, canvas.height] = [1920, 1200];
+      view = { k: 1.2, left: 0, top: -100, right: 1600, bottom: 900 };
+    } else {
+      const sharp = Math.min(devicePixelRatio, 2);
+      const [w, h] = [innerWidth, innerHeight];
+      const scale = Math.max(h / 844, Math.min(w, 500) / 390, w / 780);
+      [canvas.width, canvas.height] = [Math.ceil(w * sharp), Math.ceil(h * sharp)];
+      view = { k: scale * sharp, left: 195 - w / scale / 2, top: 844 - h / scale, right: 195 + w / scale / 2, bottom: 844 };
+    }
+    const g = kind.ground;
+    layers = { sky: layer(drawings.sky), town: layer(drawings.town, g - 440), market: layer(drawings.market, g - 270, g + 60), front: layer(drawings.front, g - 420) };
+    const [w, h] = [view.right - view.left, view.bottom - view.top];
+    flakes = Array.from({ length: kind.flakes }, (_, i) => ({ x: view.left + Math.random() * w, y: view.top + Math.random() * h, z: between(0.4, 1), turn: Math.random() * 6, star: i % 5 === 0 }));
   }
 
-  s.burst = (x, y, colours, n = 26, force = 2.4) => {
-    for (let i = 0; i < n; i++) {
-      const [a, v] = [(i / n) * Math.PI * 2, force * (0.45 + Math.random() * 0.55)];
-      s.sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 14 + Math.random() * 10, colour: pick(colours) });
-    }
+  const launch = () => {
+    const [y0, y1, r0, r1] = kind.burst;
+    const [left, right, top, low] = party ? kind.finale : [...kind.rocketRange, y0, y1];
+    guests.push(burst(between(left, right), between(top, low), between(r0, r1), kind.ground - 80));
   };
-  s.launch = () => {
-    const main = pick(BRIGHT);
-    s.burst(s.w * (0.08 + Math.random() * 0.84), s.h * (0.16 + Math.random() * 0.22), [main, main, '#fff'], 34, 3);
+  const EVENTS = {
+    fireworks() { const n = pick([1, 2, 3, 3]); for (let i = 0; i < n; i++) setTimeout(launch, i * between(280, 520)); },
+    comet() { const [x0, x1, y0, y1] = kind.comet; guests.push(comet(between(x0, x1), between(y0, y1))); },
+    animal() { last.animal = nextVisitor(last.animal); guests.push(run(last.animal)); },
+    town() { last.town = nextVisitor(last.town, Object.keys(TOWN_GUESTS)); guests.push(TOWN_GUESTS[last.town](s)); },
   };
 
-  function wheel(p) {
-    const [cx, up, r] = layout.wheel;
-    const cy = s.top - up;
-    for (const side of [-1, 1]) p.line(cx, cy, cx + side * 14, s.top, '#4a4a86');
-    for (let i = 0; i < 48; i++) {
-      const a = (i / 48) * Math.PI * 2;
-      p.rect(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1, 1, (i + (tick >> 2)) % 4 ? '#7a6fc0' : GLOW);
-    }
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + tick / 90;
-      const [x, y] = [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
-      p.line(cx, cy, x, y, '#4a4a86');
-      p.rect(x - 2, y, 5, 4, BRIGHT[i % 4]);
-      p.rect(x - 1, y + 1, 3, 1, INK);
-    }
-    p.disc(cx, cy, 2, GLOW);
-  }
-
-  function lights(p) {
-    if (sign) p.text('2027', ...sign, party && tick % 6 < 3 ? '#fff' : tick % 90 === 0 ? '#c97f1e' : '#ffc145', 2);
-    for (const [x0, x1] of layout.wires) {
-      for (let x = Math.max(0, x0), n = 0; x < x1; x++, n++) {
-        const k = (x - x0) / (x1 - x0);
-        const y = s.top - 62 + Math.round(14 * 4 * k * (1 - k));
-        p.rect(x, y, 1, 1, '#2b2f5a');
-        if (n % 7 === 3) p.rect(x, y + 1, 2, 2, (n / 7 + (tick >> 3)) % 5 < 1 ? '#c97f1e' : [GLOW, '#ff7d7d', '#9fe8c4'][Math.floor(n / 7) % 3]);
-      }
-    }
-    const [tx, tiers] = layout.tree;
-    for (let i = 0; i < tiers * 4; i++) {
-      const row = Math.floor(i / 4);
-      const wide = (tiers - row) * 3;
-      const on = (i * 5 + (tick >> 3)) % 4;
-      p.rect(tx - wide + ((i % 4) + 0.5) * (wide / 2) + (row % 2), s.top + 1 - row * 7 - (i % 2) * 3, 2, 2, on ? BRIGHT[i % 4] : '#174f4b');
-    }
-    const glint = tick % 24 < 12 ? 0 : 1;
-    p.rect(tx, tip - 7 - glint, 1, 9 + 2 * glint, '#ffc145');
-    p.rect(tx - 4 - glint, tip - 3, 9 + 2 * glint, 1, '#ffc145');
-    p.rect(tx - 1, tip - 4, 3, 3, '#fff3c4');
-    if (tick % 20 < 10) p.rect(kind === 'tv' ? 368 : s.w - 12, s.top - (kind === 'tv' ? 150 : 116), 1, 2, '#ff5d6c');
-    for (const x of layout.steam) {
-      for (let i = 0; i < 4; i++) {
-        const t = (tick / 3 + i * 6) % 24;
-        if (t < 18) p.rect(x + Math.sin(t / 3 + i) * 2, s.top - 40 - t, t < 9 ? 2 : 1, 1, '#b9c6ec');
-      }
-    }
-  }
-
-  function stroll(p) {
-    for (const one of folk) {
-      one.x = (one.x + one.v + s.w + 10) % (s.w + 10);
-      const [x, y] = [Math.round(one.x) - 5, s.top + 1 + (one.i % 3) * 2];
-      const coat = ['#d8344a', '#4a7fe0', '#2f9e6b', '#ffc145', '#8f5fc0'][one.i % 5];
-      const step = Math.floor(tick / 4 + one.i) % 2;
-      p.rect(x + 1, y - 13, 3, 2, BRIGHT[(one.i + 2) % 4]);
-      p.rect(x + 1, y - 11, 3, 3, '#ffd9b8');
-      p.rect(x, y - 8, 5, 5, coat);
-      p.rect(x, y - 8, 5, 1, '#fff');
-      p.rect(x + (step ? 0 : 1), y - 3, 1, 3, INK);
-      p.rect(x + (step ? 4 : 3), y - 3, 1, 3, INK);
-    }
-  }
-
-  function snow(p) {
+  function snow(dt) {
+    const [w, h] = [view.right - view.left, view.bottom - view.top];
+    c.fillStyle = c.strokeStyle = '#fff';
+    c.lineWidth = 2.5;
+    c.lineCap = 'butt';
+    c.setLineDash([]);
     for (const f of flakes) {
-      f.turn += 0.08;
-      f.y += 0.35 + f.z * 0.35;
-      f.x += Math.sin(f.turn) * 0.25 + (0.12 + s.wind) * (0.5 + f.z * 0.4);
-      if (f.y > s.h) { f.y = -2; f.x = Math.random() * s.w; }
-      f.x = (f.x + s.w) % s.w;
-      p.rect(f.x, f.y, f.z === 2 ? 2 : 1, f.z === 2 ? 2 : 1, f.z ? '#fff' : '#a9b6e4');
+      f.turn += dt;
+      f.y += 60 * f.z * dt;
+      f.x += (Math.sin(f.turn * 0.7) * 9 + s.wind * f.z) * dt;
+      if (f.y > view.bottom + 12) f.y -= h + 24;
+      f.x = view.left + ((f.x - view.left + w) % w);
+      c.save();
+      c.translate(f.x, f.y);
+      c.scale(f.z, f.z);
+      c.beginPath();
+      if (f.star) {
+        c.rotate(f.turn * 0.4);
+        for (let i = 0; i < 3; i++) { c.rotate(Math.PI / 3); c.moveTo(0, -11); c.lineTo(0, 11); }
+        c.stroke();
+      } else {
+        c.arc(0, 0, 4.5, 0, 7);
+        c.fill();
+      }
+      c.restore();
     }
   }
 
-  function sparks(p) {
-    s.sparks = s.sparks.filter((k) => k.life-- > 0);
-    for (const k of s.sparks) {
-      k.x += k.vx;
-      k.y += k.vy;
-      k.vx *= 0.92;
-      k.vy = k.vy * 0.92 + 0.07;
-      p.rect(k.x, k.y, k.life > 12 ? 2 : 1, k.life > 12 ? 2 : 1, k.colour);
-    }
+  function draw(dt) {
+    world(c);
+    const put = ({ image, from }) => { c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(image, 0, from); world(c); };
+    const play = (where) => { guests = guests.filter((guest) => guest.layer !== where || guest.play(c, dt)); };
+    put(layers.sky);
+    let i = 0;
+    paint(c, drawings.stars, { twinkle: (k) => { k.globalAlpha *= 0.65 + 0.35 * Math.sin(t * 1.3 + i++ * 2.4); } });
+    play('sky');
+    kind.behind?.(c, t);
+    put(layers.town);
+    play('town');
+    put(layers.market);
+    let n = 0;
+    paint(c, drawings.wires, { bulb: (k) => { if ((t / 4 + (n++ % 5) * 0.2) % 1 > 0.75) k.globalAlpha *= 0.35; } });
+    people(c, dt, t);
+    play('market');
+    put(layers.front);
+    play('slope');
+    snow(dt);
   }
 
-  function draw() {
-    const p = pen(screen);
-    const show = (name) => {
-      if (visitor?.layer === name && !visitor.draw(p, s, tick - born)) visitor = null;
-    };
-    screen.drawImage(layers.sky, 0, 0);
-    for (const [x, y, i] of stars) if ((tick + i * 17) % 60 > 5) p.rect(x, y, 1, 1, i % 4 ? '#8fa0dc' : '#fff');
-    show('sky');
-    sparks(p);
-    if (layout.wheel) wheel(p);
-    screen.drawImage(layers.far, 0, 0);
-    show('far');
-    screen.drawImage(layers.near, 0, 0);
-    lights(p);
-    stroll(p);
-    show('near');
-    snow(p);
-  }
-
-  function step() {
-    tick++;
-    if (!visitor && tick > due) {
-      last = nextVisitor(last);
-      visitor = VISITORS[last](s);
-      born = tick;
-      due = tick + 60 + Math.random() * 90; // 5 to 12 seconds, or as soon as this one has left
-    }
-    if (party && tick % 11 === 0) s.launch();
-    draw();
+  function step(dt) {
+    t += dt;
+    for (const one of due) if ((one.left -= dt) < 0) { one.left = between(one.from, one.to); EVENTS[one.event](); }
+    if (party && t > nextLaunch) { nextLaunch = t + 0.9; launch(); }
+    draw(dt);
   }
 
   let before = 0;
   function frame(now) {
     if (calm.matches) return;
-    if (now - before >= TICK_MS) {
+    if (now - before >= FRAME_MS) {
+      // after a pause in the background the scene goes on from where it stopped
+      step(Math.min(now - before, 100) / 1000);
       before = now;
-      step();
     }
     requestAnimationFrame(frame);
   }
-  const start = () => { draw(); requestAnimationFrame(frame); };
+  const start = () => {
+    if (calm.matches) guests = [];
+    draw(0);
+    requestAnimationFrame(frame);
+  };
 
   build();
   start();
   calm.addEventListener('change', start);
-  if (kind === 'phone') {
+  // The signs of the stalls are part of a layer: paint it again when their font is here.
+  document.fonts.load('900 22px Nunito', 'GLÜHWEIN').then(() => { build(); if (calm.matches) draw(0); }, () => {});
+  if (name === 'phone') {
     let size = innerWidth;
     // Only a turn of the phone rebuilds the scene; the keyboard changes the height alone.
-    addEventListener('resize', () => { if (innerWidth !== size) { size = innerWidth; build(); draw(); } });
+    addEventListener('resize', () => { if (innerWidth !== size) { size = innerWidth; build(); draw(0); } });
   }
 
-  // A tap on the scenery: fireworks in the sky, a puff of snow on the ground, a hop from an animal.
+  // A tap on the scenery: fireworks in the sky, a puff of snow on the ground, a hop from a guest.
   document.addEventListener('pointerdown', (event) => {
     if (calm.matches || event.target.closest('button,input,textarea,label,.card')) return;
     const box = canvas.getBoundingClientRect();
-    const [x, y] = [((event.clientX - box.left) / box.width) * s.w, ((event.clientY - box.top) / box.height) * s.h];
-    if (visitor?.x !== undefined && Math.hypot(visitor.x - x, visitor.y - 8 - y) < 18) visitor.hop = 6;
-    else if (y < s.top) s.burst(x, y, [pick(BRIGHT), '#fff']);
-    else s.burst(x, y, ['#fff', '#b9c6ec'], 14, 1.6);
+    const x = view.left + ((event.clientX - box.left) / box.width) * (view.right - view.left);
+    const y = view.top + ((event.clientY - box.top) / box.height) * (view.bottom - view.top);
+    const guest = guests.find((one) => one.tap && Math.hypot(one.x - x, one.y - y) < 70);
+    if (guest) guest.tap();
+    else if (y < kind.ground) guests.push(burst(x, y, between(kind.burst[2], kind.burst[3])));
+    else guests.push(puff(x, y));
   });
 
   return {
     // Fireworks for a right answer; at the end of the game they do not stop.
-    cheer() { if (!calm.matches) for (let i = 0; i < 4; i++) setTimeout(s.launch, i * 260); },
+    cheer() { if (!calm.matches) for (let i = 0; i < 4; i++) setTimeout(launch, i * 260); },
     setParty(on) { party = on; },
   };
 }

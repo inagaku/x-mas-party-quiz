@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Открытка шестидесятых</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+svg,canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+body{background:#0d5560}
+body:after{content:"";position:absolute;inset:0;border:1.1vw solid #f6ead0;pointer-events:none}
+.tw{animation:tw 4s steps(2) infinite}
+@keyframes tw{50%{scale:.72;rotate:22deg}}
+</style>
+</head>
+<body>
+<script>
+// Shared by the background mockups: SVG stage, Berlin silhouettes, falling particles.
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let seed = 7;
+const rnd = (a = 1, b = 0) => { seed = (seed * 16807) % 2147483647; return b + (seed / 2147483647) * (a - b); };
+const times = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
+const box = (x, y, w, h) => `M${x} ${y}h${w}v${h}h${-w}z`;
+const at = (x, y, s, inner, more = '') => `<g transform="translate(${x} ${y}) scale(${s})" ${more}>${inner}</g>`;
+
+// Silhouettes stand on y = 0 and grow upwards.
+const GATE = times(6, (i) => box(-120 + i * 43.6, -96, 22, 96)) + box(-126, -122, 252, 28) + box(-78, -146, 156, 26)
+  + times(4, (i) => { const x = [-40, -22, 10, 28][i]; return `M${x} -146v-14l-5 -5 6 -9 7 6v22z`; }) + 'M-4 -146v-34h8v34zM-1 -180v-26h2v26z';
+const TOWER = 'M-15 0L-5 -262H5L15 0zM-27 -280a27 27 0 1 1 54 0a27 27 0 1 1 -54 0zM-6 -304h12l-3 -44h-6zM-2 -346h4l-1 -76h-2z';
+const DOME = `${box(-90, -80, 180, 80) + box(-48, -112, 96, 40) + box(-90, -108, 30, 30) + box(60, -108, 30, 30)}M-90 -108a15 20 0 0 1 30 0zM60 -108a15 20 0 0 1 30 0zM-46 -112C-46 -190 46 -190 46 -112zM-9 -186h18v40h-18zM-9 -186a9 10 0 0 1 18 0zM-1.5 -222h3v28h-3zM-8 -214h16v3h-16z`;
+
+function stage(inner) {
+  document.body.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${inner}</svg>`);
+  if (calm) { const s = document.querySelector('svg'); s.setCurrentTime(9); s.pauseAnimations(); }
+}
+
+// speed < 0 makes them rise. draw(c, flake) paints one at 0,0 for size 1.
+function particles(count, speed, draw) {
+  const canvas = document.body.appendChild(document.createElement('canvas'));
+  const c = canvas.getContext('2d');
+  const all = Array.from({ length: count }, (_, i) => ({ x: rnd(), y: rnd(), z: rnd(1, 0.35), t: rnd(6), i }));
+  const size = () => { canvas.width = innerWidth * devicePixelRatio; canvas.height = innerHeight * devicePixelRatio; };
+  let before = 0;
+  const frame = (now) => {
+    const dt = Math.min(now - before, 50) / 1000;
+    before = now;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    for (const f of all) {
+      f.t += dt;
+      f.y = (f.y + speed * f.z * dt + 1) % 1;
+      const k = (canvas.width / 1600) * f.z;
+      c.setTransform(k, 0, 0, k, (f.x + Math.sin(f.t * 0.7) * 0.012) * canvas.width, (f.y * 1.1 - 0.05) * canvas.height);
+      c.rotate(f.t * 0.4);
+      draw(c, f);
+    }
+    if (!calm) requestAnimationFrame(frame);
+  };
+  size();
+  addEventListener('resize', () => { size(); if (calm) frame(0); });
+  requestAnimationFrame(frame);
+}
+
+const [CREAM, CORAL, MUSTARD, TEAL, DARK, MINT] = ['#f6ead0', '#e2573f', '#efb03a', '#0d5560', '#083842', '#8cc5b8'];
+// Cheap print: the second colour never lands exactly on the first.
+const off = (shape, under, over) => `<g fill="${under}" transform="translate(6 5)">${shape}</g><g fill="${over}">${shape}</g>`;
+const atom = (x, y, s, c, n = 8) => at(x, y, s, `<g class="tw" style="animation-delay:${-rnd(4).toFixed(1)}s">${times(n, (i) => `<g transform="rotate(${i * 360 / n})"><path d="M0 0V${i % 2 ? -24 : -40}" stroke="${c}" stroke-width="3"/><circle cy="${i % 2 ? -26 : -43}" r="${i % 2 ? 3 : 5}" fill="${c}"/></g>`)}</g>`);
+const star = (x, y, s, c) => at(x, y, s, `<path class="tw" style="animation-delay:${-rnd(4).toFixed(1)}s" fill="${c}" d="M0 -44Q4 -6 26 0Q4 6 0 44Q-4 6 -26 0Q-4 -6 0 -44z"/>`);
+const fir = (x, y, s, [a, b], n = 4) => at(x, y, s, `<path d="M-3 0V-40H3V0z" fill="${DARK}"/>${times(n, (i) => {
+  const [w, t, b0] = [66 - i * 12, -100 - i * 52, -26 - i * 50];
+  return `<path fill="${a}" d="M0 ${t}L${-w} ${b0}L0 ${b0 + 12}z"/><path fill="${b}" d="M0 ${t}L${w} ${b0}L0 ${b0 + 12}z"/><circle cx="${-w + 4}" cy="${b0 + 7}" r="6" fill="${[CORAL, MUSTARD, CREAM][i % 3]}"/><circle cx="${w - 4}" cy="${b0 + 7}" r="6" fill="${[MUSTARD, CREAM, CORAL][i % 3]}"/>`;
+})}${at(0, -112 - (n - 1) * 52, 0.5, `<path fill="${MUSTARD}" d="M0 -44Q4 -6 26 0Q4 6 0 44Q-4 6 -26 0Q-4 -6 0 -44z"/>`)}`);
+const block = (x, y, w, h, c, lean = 0) => {
+  let panes = '';
+  for (let j = 0; j < Math.floor((h - 18) / 26); j++) for (let i = 0; i < Math.floor((w - 10) / 20); i++) panes += `<path d="${box(9 + i * 20, -h + 16 + j * 26, 12, 15)}" fill="${[MUSTARD, CREAM, DARK, MUSTARD, CORAL, DARK][Math.floor(rnd(6))]}"/>`;
+  return `<g transform="translate(${x} ${y}) skewX(${lean})"><path d="${box(0, -h, w, h)}" fill="${c}"/>${panes}<path d="M-5 ${-h + 5}Q${w * 0.2} ${-h - 14} ${w * 0.5} ${-h - 8}T${w + 5} ${-h + 5}z" fill="${CREAM}"/></g>`;
+};
+const rocket = `<g><path d="M-60 0Q-190 14 -330 2Q-190 -14 -60 0" fill="${MUSTARD}"/><path d="M-60 0Q-140 7 -220 0Q-140 -7 -60 0" fill="${CREAM}"/>
+<path d="M-66 -34L-20 -14V14L-66 34L-50 0z" fill="${CORAL}"/>${off('<path d="M-56 -14Q20 -40 92 0Q20 40 -56 14z"/>', MUSTARD, CREAM)}<path d="M58 -14.500Q78 -9 92 0Q78 9 58 14.500z" fill="${CORAL}"/>
+<text x="-42" y="8" font-family="Futura,'Century Gothic',Nunito,sans-serif" font-weight="800" font-size="24" fill="${TEAL}">2027</text><circle cx="38" r="10" fill="${TEAL}"/><circle cx="35" cy="-3" r="3" fill="${CREAM}"/></g>`;
+const hare = `<g><path d="M-58 6H52Q66 6 70 -6" fill="none" stroke="${CORAL}" stroke-width="6" stroke-linecap="round"/><path d="M34 -44L58 4M-6 -44L-40 2" stroke="${DARK}" stroke-width="3"/>
+<ellipse cx="-6" cy="-14" rx="10" ry="18" fill="#fff"/><ellipse cx="12" cy="-14" rx="10" ry="18" fill="#fff"/><path d="M-22 -14Q-24 -66 4 -68Q30 -62 26 -14z" fill="${CORAL}"/><circle cx="-24" cy="-20" r="8" fill="#fff"/>
+<path d="M-20 -30h45v7h-45z" fill="${CREAM}"/><path d="M4 -108Q-34 -140 -48 -126Q-34 -112 -4 -96zM10 -110Q-14 -154 -30 -146Q-22 -122 0 -98z" fill="#fff"/><circle cx="10" cy="-90" r="24" fill="#fff"/><circle cx="18" cy="-94" r="3.500" fill="${DARK}"/><circle cx="33" cy="-87" r="4" fill="${CORAL}"/>
+<path d="M-12 -72Q8 -60 28 -70L26 -60Q8 -52 -10 -62z" fill="${MUSTARD}"/><path d="M-10 -66L-44 -74L-42 -62L-10 -58z" fill="${MUSTARD}"/><path d="M14 -50L36 -44" stroke="${CORAL}" stroke-width="11" stroke-linecap="round"/></g>`;
+
+stage(`<defs><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2"/><feColorMatrix values="0 0 0 0 .1  0 0 0 0 .1  0 0 0 0 .08  0 0 0 3 -1.7"/></filter></defs>
+<rect width="1600" height="900" fill="${TEAL}"/><path d="M-20 560Q400 380 860 520T1620 420V900H-20z" fill="#136874"/>
+${off('<circle cx="1330" cy="185" r="118"/>', CORAL, MUSTARD)}<g fill="#dc9a2a"><circle cx="1290" cy="150" r="20"/><circle cx="1366" cy="222" r="28"/><circle cx="1378" cy="132" r="11"/></g>
+${atom(965, 92, 1, CREAM)}${atom(1110, 128, 0.7, CORAL)}${atom(1512, 96, 0.8, CREAM)}${atom(70, 470, 0.9, MUSTARD)}${atom(1530, 420, 0.9, CORAL)}${star(560, 205, 0.7, MUSTARD)}${star(1050, 60, 0.6, MUSTARD)}${star(1210, 60, 0.6, CREAM)}${star(72, 260, 0.8, CREAM)}${star(520, 510, 0.7, CREAM)}${star(1010, 530, 0.8, MUSTARD)}${star(1540, 280, 0.7, MUSTARD)}
+<path id="way" fill="none" d="M-420 640Q500 560 1000 340T2050 -160"/>
+<g>${rocket}<animateMotion dur="18s" repeatCount="indefinite" rotate="auto"><mpath href="#way"/></animateMotion></g>
+${off(`<path d="${TOWER}" transform="translate(1290 740) scale(1.02)"/>`, CORAL, CREAM)}<path d="${box(1262, 448, 56, 8)}" fill="${CORAL}"/>
+${block(330, 742, 88, 150, '#1f7f86', 2)}${block(424, 742, 70, 204, CORAL, -2)}${block(500, 742, 96, 130, MINT, 1)}
+${off(`<path d="${GATE}" transform="translate(745 742) scale(1.08)"/>`, CORAL, MUSTARD)}
+${block(892, 742, 78, 176, '#1f7f86', -1)}${off(`<path d="${DOME}" transform="translate(1078 742) scale(1.05)"/>`, DARK, MINT)}${block(1184, 742, 70, 130, CORAL, 1)}${block(1330, 742, 92, 180, MINT, -2)}
+<path d="M-20 900V715Q220 655 520 706T1120 708T1620 690V900z" fill="#b9dcd2"/>
+${fir(238, 752, 1.05, ['#1c7a6b', DARK])}${fir(100, 776, 1.25, [MUSTARD, '#c9852a'], 4)}${fir(1520, 762, 1.3, ['#1c7a6b', DARK], 5)}${fir(1418, 770, 0.85, [CORAL, '#ad3a2c'], 3)}
+<path d="M-20 900V770Q260 730 620 792T1240 792T1620 758V900z" fill="${CREAM}"/>
+<path d="M-20 826Q300 782 640 826T1240 826T1620 806" fill="none" stroke="#dccca6" stroke-width="3" stroke-dasharray="40 14 8 14"/>
+<g>${hare}<animateMotion dur="26s" repeatCount="indefinite" rotate="auto" path="M-120 760Q260 726 620 788T1240 788T1740 748"/></g>
+<rect width="1600" height="900" filter="url(#grain)" opacity=".34"/>`);
+particles(80, 0.06, (c, f) => {
+  c.fillStyle = c.strokeStyle = '#fff8e6';
+  if (f.i % 4) { c.beginPath(); c.arc(0, 0, 5, 0, 7); c.fill(); return; }
+  c.lineWidth = 3;
+  for (let i = 0; i < 3; i++) { c.rotate(Math.PI / 3); c.beginPath(); c.moveTo(0, -13); c.lineTo(0, 13); c.stroke(); }
+});
+</script>
+</body>
+</html>

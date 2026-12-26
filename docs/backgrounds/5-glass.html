@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Стеклянные шары и гирлянда</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+svg,canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+body{background:#120d10}
+</style>
+</head>
+<body>
+<script>
+// Shared by the background mockups: SVG stage, Berlin silhouettes, falling particles.
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let seed = 7;
+const rnd = (a = 1, b = 0) => { seed = (seed * 16807) % 2147483647; return b + (seed / 2147483647) * (a - b); };
+const times = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
+const box = (x, y, w, h) => `M${x} ${y}h${w}v${h}h${-w}z`;
+const at = (x, y, s, inner, more = '') => `<g transform="translate(${x} ${y}) scale(${s})" ${more}>${inner}</g>`;
+
+// Silhouettes stand on y = 0 and grow upwards.
+const GATE = times(6, (i) => box(-120 + i * 43.6, -96, 22, 96)) + box(-126, -122, 252, 28) + box(-78, -146, 156, 26)
+  + times(4, (i) => { const x = [-40, -22, 10, 28][i]; return `M${x} -146v-14l-5 -5 6 -9 7 6v22z`; }) + 'M-4 -146v-34h8v34zM-1 -180v-26h2v26z';
+const TOWER = 'M-15 0L-5 -262H5L15 0zM-27 -280a27 27 0 1 1 54 0a27 27 0 1 1 -54 0zM-6 -304h12l-3 -44h-6zM-2 -346h4l-1 -76h-2z';
+const DOME = `${box(-90, -80, 180, 80) + box(-48, -112, 96, 40) + box(-90, -108, 30, 30) + box(60, -108, 30, 30)}M-90 -108a15 20 0 0 1 30 0zM60 -108a15 20 0 0 1 30 0zM-46 -112C-46 -190 46 -190 46 -112zM-9 -186h18v40h-18zM-9 -186a9 10 0 0 1 18 0zM-1.5 -222h3v28h-3zM-8 -214h16v3h-16z`;
+
+function stage(inner) {
+  document.body.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${inner}</svg>`);
+  if (calm) { const s = document.querySelector('svg'); s.setCurrentTime(9); s.pauseAnimations(); }
+}
+
+// speed < 0 makes them rise. draw(c, flake) paints one at 0,0 for size 1.
+function particles(count, speed, draw) {
+  const canvas = document.body.appendChild(document.createElement('canvas'));
+  const c = canvas.getContext('2d');
+  const all = Array.from({ length: count }, (_, i) => ({ x: rnd(), y: rnd(), z: rnd(1, 0.35), t: rnd(6), i }));
+  const size = () => { canvas.width = innerWidth * devicePixelRatio; canvas.height = innerHeight * devicePixelRatio; };
+  let before = 0;
+  const frame = (now) => {
+    const dt = Math.min(now - before, 50) / 1000;
+    before = now;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    for (const f of all) {
+      f.t += dt;
+      f.y = (f.y + speed * f.z * dt + 1) % 1;
+      const k = (canvas.width / 1600) * f.z;
+      c.setTransform(k, 0, 0, k, (f.x + Math.sin(f.t * 0.7) * 0.012) * canvas.width, (f.y * 1.1 - 0.05) * canvas.height);
+      c.rotate(f.t * 0.4);
+      draw(c, f);
+    }
+    if (!calm) requestAnimationFrame(frame);
+  };
+  size();
+  addEventListener('resize', () => { size(); if (calm) frame(0); });
+  requestAnimationFrame(frame);
+}
+
+// Close-up: a fir bough with glass baubles, and the lights of the room out of focus behind it.
+const [W, H] = [1600, 1000];
+const make = () => { const k = Object.assign(document.createElement('canvas'), { width: W, height: H }); return [k, k.getContext('2d')]; };
+const canvas = document.body.appendChild(Object.assign(document.createElement('canvas'), { width: W, height: H }));
+canvas.style.cssText = 'object-fit:cover;object-position:50% 100%';
+const c = canvas.getContext('2d');
+const TAU = Math.PI * 2;
+
+function bough(p, x0, y0, x1, y1, sag, len) {
+  const spots = Array.from({ length: Math.round(Math.hypot(x1 - x0, y1 - y0) / 1.1) }, () => rnd());
+  const on = (t) => [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + sag * 4 * t * (1 - t)];
+  const dir = Math.atan2(y1 - y0, x1 - x0);
+  p.lineCap = 'round';
+  for (const [shade, reach, count] of [['#07140f', 1.15, 2], ['#12301f', 1.05, 2], ['#1f4a2e', 0.95, 2], ['#3b6d43', 0.8, 1], ['#7fa07a', 0.6, 0.18]]) {
+    p.strokeStyle = shade;
+    for (const t of spots) for (let k = 0; k < count; k++) {
+      if (count < 1 && rnd() > count) continue;
+      const [x, y] = on(t);
+      const side = rnd() > 0.5 ? 1 : -1;
+      const a = dir + side * rnd(1.25, 0.3);
+      const l = len * reach * rnd(1, 0.55) * Math.min(1, (1 - t) * 5 + 0.35);
+      p.lineWidth = rnd(2.6, 1.2);
+      p.beginPath(); p.moveTo(x, y + rnd(6, -6));
+      p.quadraticCurveTo(x + Math.cos(a) * l * 0.5, y + Math.sin(a) * l * 0.5 + 2, x + Math.cos(a) * l, y + Math.sin(a) * l + 5);
+      p.stroke();
+    }
+  }
+}
+function bauble(p, x, y, r, [light, mid, dark], kind) {
+  p.save();
+  p.translate(x, y);
+  p.strokeStyle = '#c9a45c'; p.lineWidth = 2; p.beginPath(); p.arc(0, -r - 16, 7, 0, TAU); p.moveTo(0, -r - 23); p.lineTo(0, y < 400 ? -r - 60 : -r - 23); p.stroke();
+  const cap = p.createLinearGradient(-14, 0, 14, 0);
+  [['0', '#6d4f1d'], ['.35', '#ffe7a8'], ['.6', '#c08f3c'], ['1', '#54390f']].forEach(([at, k]) => cap.addColorStop(+at, k));
+  p.fillStyle = cap; p.fillRect(-r * 0.17, -r - 11, r * 0.34, 15);
+  p.beginPath(); p.arc(0, 0, r, 0, TAU); p.clip();
+  const g = p.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.05, 0, 0, r * 1.05);
+  g.addColorStop(0, light); g.addColorStop(0.45, mid); g.addColorStop(0.92, dark); g.addColorStop(1, mid);
+  p.fillStyle = g; p.fillRect(-r, -r, 2 * r, 2 * r);
+  if (kind) { // painted frost band
+    p.strokeStyle = '#fff6df'; p.globalAlpha = 0.8; p.lineWidth = r * 0.035;
+    for (const k of [-0.27, 0.27]) { p.beginPath(); p.ellipse(0, r * k, r * Math.sqrt(1 - k * k), r * 0.13, 0, 0, Math.PI); p.stroke(); }
+    for (let i = -3; i <= 3; i++) {
+      const [sx, sq] = [Math.sin(i * 0.42) * r, Math.cos(i * 0.42)];
+      p.save(); p.translate(sx, r * 0.13 * sq); p.scale(sq, 1); p.lineWidth = r * 0.028;
+      for (let q = 0; q < 3; q++) { p.rotate(Math.PI / 3); p.beginPath(); p.moveTo(0, -r * 0.14); p.lineTo(0, r * 0.14); p.stroke(); }
+      p.restore();
+    }
+    p.globalAlpha = 1;
+  }
+  // the room's lights in the glass
+  p.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 16; i++) {
+    const [a, d] = [rnd(TAU), r * rnd(0.93, 0.6)];
+    const dot = p.createRadialGradient(Math.cos(a) * d, Math.sin(a) * d, 0, Math.cos(a) * d, Math.sin(a) * d, r * 0.09);
+    dot.addColorStop(0, '#ffd48acc'); dot.addColorStop(1, '#ffd48a00');
+    p.fillStyle = dot; p.fillRect(-r, -r, 2 * r, 2 * r);
+  }
+  const shine = p.createRadialGradient(-r * 0.4, -r * 0.45, 0, -r * 0.4, -r * 0.45, r * 0.38);
+  shine.addColorStop(0, '#ffffffee'); shine.addColorStop(0.3, '#ffffff66'); shine.addColorStop(1, '#ffffff00');
+  p.fillStyle = shine; p.fillRect(-r, -r, 2 * r, 2 * r);
+  p.strokeStyle = '#ffffff30'; p.lineWidth = r * 0.07; p.beginPath(); p.arc(0, 0, r * 0.88, 0.35, 1.5); p.stroke();
+  p.restore();
+}
+
+const [back, b] = make();
+const sky = b.createLinearGradient(0, 0, 0, H);
+sky.addColorStop(0, '#1b1118'); sky.addColorStop(0.55, '#3a1a1c'); sky.addColorStop(1, '#170d0d');
+b.fillStyle = sky; b.fillRect(0, 0, W, H);
+
+const RED = ['#ff8a76', '#b3141f', '#3c0410'];
+const GOLD = ['#fff0bd', '#c98a24', '#4a2806'];
+const GREEN = ['#9fe3bd', '#12684a', '#04231c'];
+const PEARL = ['#ffffff', '#cdbfae', '#5a4640'];
+const [front, f] = make();
+bough(f, 1660, -10, 980, 40, 26, 78); bough(f, 1650, 40, 1290, 150, 20, 70);
+bough(f, -60, 1010, 560, 850, -50, 95); bough(f, 1660, 1010, 1040, 850, -50, 95); bough(f, 330, 990, 960, 905, -30, 85); bough(f, 1290, 1000, 700, 925, -30, 85);
+bough(f, -60, 940, 330, 740, -20, 85); bough(f, 1660, 940, 1270, 740, -20, 85);
+[[92, 760, 74, RED, 1], [226, 838, 58, GOLD, 0], [372, 842, 46, GREEN, 1], [1506, 762, 76, GREEN, 1], [1366, 838, 60, RED, 0], [1226, 846, 46, GOLD, 1], [1532, 214, 50, GOLD, 1], [1392, 158, 40, RED, 0], [1180, 132, 34, PEARL, 0], [520, 872, 36, PEARL, 0], [1086, 874, 36, PEARL, 0]].forEach((q) => bauble(f, ...q));
+bough(f, -40, 1030, 420, 930, -30, 80); bough(f, 1640, 1030, 1180, 930, -30, 80); bough(f, 400, 1020, 820, 960, -20, 70); bough(f, 1200, 1020, 780, 960, -20, 70);
+
+const HUES = ['255,183,92', '255,206,130', '255,120,80', '232,60,60', '120,200,150', '255,236,200'];
+const spots = Array.from({ length: 130 }, (_, i) => ({ x: rnd(W), y: i < 85 ? rnd(860, 560) : rnd(H), r: rnd(i % 5 ? 46 : 84, 16), a: rnd(0.5, 0.14), hue: HUES[Math.floor(rnd(1) ** 1.6 * 6)], t: rnd(TAU), v: rnd(0.9, 0.25) }));
+const bulbs = Array.from({ length: 46 }, (_, i) => { const t = i / 45; return { x: t * W, y: 868 + Math.sin(t * 19) * 34 + Math.abs(t - 0.5) * -120, hue: HUES[i % 2], t: rnd(TAU) }; })
+  .concat(Array.from({ length: 16 }, (_, i) => ({ x: 1010 + i * 38, y: 44 + Math.sin(i * 1.3) * 26, hue: HUES[1], t: rnd(TAU) })));
+
+function frame(now) {
+  const s = now / 1000;
+  c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+  c.drawImage(back, 0, 0);
+  c.globalCompositeOperation = 'lighter';
+  for (const q of spots) {
+    const [x, y, a] = [q.x + Math.sin(s * 0.12 + q.t) * 16, q.y + Math.cos(s * 0.1 + q.t) * 10, q.a * (0.65 + 0.35 * Math.sin(s * q.v + q.t))];
+    const g = c.createRadialGradient(x, y, 0, x, y, q.r);
+    g.addColorStop(0, `rgba(${q.hue},${a * 0.75})`); g.addColorStop(0.72, `rgba(${q.hue},${a})`); g.addColorStop(0.86, `rgba(${q.hue},${a * 0.9})`); g.addColorStop(1, `rgba(${q.hue},0)`);
+    c.fillStyle = g; c.fillRect(x - q.r, y - q.r, 2 * q.r, 2 * q.r);
+  }
+  c.globalCompositeOperation = 'source-over';
+  c.drawImage(front, 0, 0);
+  c.globalCompositeOperation = 'lighter';
+  for (const q of bulbs) {
+    const k = 0.55 + 0.45 * Math.sin(s * 1.1 + q.t);
+    const g = c.createRadialGradient(q.x, q.y, 0, q.x, q.y, 34);
+    g.addColorStop(0, `rgba(255,250,225,${k})`); g.addColorStop(0.13, `rgba(${q.hue},${k * 0.9})`); g.addColorStop(0.4, `rgba(${q.hue},${k * 0.22})`); g.addColorStop(1, `rgba(${q.hue},0)`);
+    c.fillStyle = g; c.fillRect(q.x - 34, q.y - 34, 68, 68);
+  }
+  if (!calm) requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+particles(45, 0.035, (p) => { const g = p.createRadialGradient(0, 0, 0, 0, 0, 9); g.addColorStop(0, '#fff8eacc'); g.addColorStop(1, '#fff8ea00'); p.fillStyle = g; p.fillRect(-9, -9, 18, 18); });
+</script>
+</body>
+</html>

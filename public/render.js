@@ -186,7 +186,7 @@ const SCREENS = {
   final,
 };
 
-export const screenHtml = (view) => SCREENS[view.phase](view);
+export const screenHtml = (view) => (view.ambient ? '' : SCREENS[view.phase](view));
 
 // --- Phone page ---
 
@@ -387,7 +387,8 @@ function actionBar(v) {
   const close = v.phase === 'rate' ? button('closeRating', 'Close rating', { step }) : gap;
   const judge = (type, label, cls) => (buzzing && v.buzzedBy ? button(type, label, { step, player: v.buzzedBy, cls }) : gap);
   let main = gap;
-  if (v.phase === 'lobby') main = button('start', `Start (${v.players.length} joined)`, { cls: 'next', disabled: !v.players.length });
+  if (v.ambient) main = button('showLobby', 'Show QR code', { cls: 'next' });
+  else if (v.phase === 'lobby') main = button('start', `Start (${v.players.length} joined)`, { cls: 'next', disabled: !v.players.length });
   else if (v.next) main = button('next', esc(v.next), { step, cls: 'next' });
   return `<div class="bar"><p class="msg" role="alert"></p><div class="minor">${hint}${show}${close}</div><div class="main">${judge('correct', 'Correct, +1', 'yes')}${judge('wrong', 'Wrong', 'no')}${main}</div></div>`;
 }
