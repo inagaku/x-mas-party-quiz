@@ -142,6 +142,13 @@ test('with no picture ready, next names what follows instead', () => {
   }
 });
 
+test('every page knows the name of the round and how many there are', () => {
+  for (const view of [screen, host]) {
+    assert.deepEqual([view(at('question', 3)).kind, view(at('question', 3)).rounds], ['descriptions', 5]);
+    assert.deepEqual([view(states[0]).kind, view(states[0]).rounds], [null, 0]);
+  }
+});
+
 test('task, answer and hint follow the round', () => {
   const emojiQuestion = at('question', 0);
   assert.deepEqual(screen(emojiQuestion).task, { emojis: '🎬1' });

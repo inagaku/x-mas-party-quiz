@@ -8,9 +8,9 @@ const fail = (message) => {
   throw new GameError(message);
 };
 
-// Task list behind each speed round; round 2 has none.
-export const SPEED_ROUNDS = ['emoji', 'humans', null, 'descriptions', 'truth'];
-const HINT_ROUNDS = [0, 1, 3];
+// The order of the evening. Each name, except describe, is also the round's list in the tasks.
+export const ROUNDS = ['emoji', 'humans', 'describe', 'descriptions', 'truth'];
+const HINT_ROUNDS = ['emoji', 'humans', 'descriptions'];
 export const CYCLES = 3; // the most; also what a save without its own number was dealt for
 export const MAX_PLAYERS = 12;
 export const WRITE_MS = 20000;
@@ -43,6 +43,7 @@ const freshQuestion = (openedAt, eligible) => ({
 export function createGame(ctx) {
   return {
     phase: 'lobby', step: 0, round: 0, item: 0,
+    rounds: [], // names from ROUNDS, fixed at Start
     ambient: true, // the TV shows only the market until the host opens the lobby
     players: [],
     q: freshQuestion(0, []),
@@ -52,6 +53,8 @@ export function createGame(ctx) {
     tieWinner: null,
   };
 }
+
+export const roundName = (s) => s.rounds?.[s.round];
 
 export function dispatch(state, action, ctx) {
   if (!Object.hasOwn(ACTIONS, action.type)) fail('Неизвестное действие');
@@ -215,6 +218,13 @@ function drawn(s, playerId, status) {
   return entry;
 }
 
+function nextRound(s, ctx) {
+  if (s.round === s.rounds.length - 1) return endGame(s, ctx);
+  s.round += 1;
+  s.item = 0;
+  return enter(s, 'intro');
+}
+
 function endGame(s, ctx) {
   const top = winners(s);
   s.item = 0;
@@ -273,6 +283,7 @@ const ACTIONS = {
     const cycles = cycleChoice(s, ctx).value;
     const deck = shuffle(ctx.tasks.characters.keys(), ctx).slice(0, s.players.length * cycles);
     s.r3 = { deck, cycles, cycle: 0, deadline: 0, order: [], current: null, entries: [] };
+    s.rounds = [...ROUNDS];
     enter(s, 'intro');
   },
 
@@ -298,7 +309,7 @@ const ACTIONS = {
 
   hint(s) {
     expectPhase(s, 'question');
-    if (!HINT_ROUNDS.includes(s.round)) fail('This round has no hints');
+    if (!HINT_ROUNDS.includes(roundName(s))) fail('This round has no hints');
     s.q.hintShown = true;
   },
 
@@ -381,7 +392,7 @@ const ACTIONS = {
 
   next(s, _action, ctx) {
     expectPhase(s, 'intro', 'answer', 'draw', 'rated', 'break', 'tieAnswer');
-    if (s.phase === 'intro') return SPEED_ROUNDS[s.round] ? openQuestion(s, ctx) : startWriting(s, ctx);
+    if (s.phase === 'intro') return roundName(s) === 'describe' ? startWriting(s, ctx) : openQuestion(s, ctx);
     if (s.phase === 'tieAnswer') return enter(s, 'final');
     if (s.phase === 'draw') {
       if (s.r3.entries.some((e) => UNFINISHED.includes(e.status))) {
@@ -394,18 +405,11 @@ const ACTIONS = {
       s.item += 1;
       return s.item < s.r3.order.length ? openGuess(s, ctx) : endCycle(s, ctx);
     }
-    if (s.phase === 'break') {
-      s.round += 1;
-    } else if (s.item + 1 < ctx.tasks[SPEED_ROUNDS[s.round]].length) {
+    if (s.phase === 'answer' && s.item + 1 < ctx.tasks[roundName(s)].length) {
       s.item += 1;
       return openQuestion(s, ctx);
-    } else if (s.round === SPEED_ROUNDS.length - 1) {
-      return endGame(s, ctx);
-    } else {
-      s.round += 1;
     }
-    s.item = 0;
-    enter(s, 'intro');
+    return nextRound(s, ctx);
   },
 
   adjust(s, { playerId, delta }) {
@@ -416,7 +420,7 @@ const ACTIONS = {
 
   // step keeps rising, so taps from the previous game stay stale.
   newGame(s) {
-    Object.assign(s, { round: 0, item: 0, q: freshQuestion(0, []), r3: null, tieWinner: null, ambient: true });
+    Object.assign(s, { rounds: [], round: 0, item: 0, q: freshQuestion(0, []), r3: null, tieWinner: null, ambient: true });
     for (const player of s.players) player.score = 0;
     enter(s, 'lobby');
   },

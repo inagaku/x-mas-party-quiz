@@ -1,10 +1,10 @@
 // What each role may see. Every view is built from a list of fields, never by copying state.
-import { BUZZING, CYCLES, cycleChoice, freeCharacters, SPEED_ROUNDS, UNFINISHED, winners } from './game.js';
+import { BUZZING, CYCLES, cycleChoice, freeCharacters, roundName, UNFINISHED, winners } from './game.js';
 
-const ROUND_INTROS = [
-  null, 'Round 2: Characters as Humans', 'Round 3: Describe It to the AI',
-  'Round 4: Funny Descriptions', 'Round 5: Truth or AI',
-];
+const ROUND_NAMES = {
+  emoji: 'Emoji Cipher', humans: 'Characters as Humans', describe: 'Describe It to the AI',
+  descriptions: 'Funny Descriptions', truth: 'Truth or AI',
+};
 const PICTURE_PHASES = ['guess', 'rate', 'rated'];
 const REVEALED = ['answer', 'tieAnswer', 'rate', 'rated'];
 const OUT_PHASES = [...BUZZING, ...REVEALED];
@@ -24,8 +24,8 @@ function currentTask(s, ctx) {
     return { task: { picture: entry.picture }, answer: characterName(entry, ctx) };
   }
   if (s.phase !== 'question' && s.phase !== 'answer') return {};
-  const t = ctx.tasks[SPEED_ROUNDS[s.round]][s.item];
-  switch (SPEED_ROUNDS[s.round]) {
+  const t = ctx.tasks[roundName(s)][s.item];
+  switch (roundName(s)) {
     case 'emoji':
       return { task: { emojis: t.emojis }, answer: t.answer, hint: t.hint };
     case 'humans': {
@@ -40,7 +40,7 @@ function currentTask(s, ctx) {
 }
 
 function itemCount(s, ctx) {
-  if (s.phase === 'question' || s.phase === 'answer') return ctx.tasks[SPEED_ROUNDS[s.round]].length;
+  if (s.phase === 'question' || s.phase === 'answer') return ctx.tasks[roundName(s)].length;
   return PICTURE_PHASES.includes(s.phase) ? s.r3.order.length : null;
 }
 
@@ -58,13 +58,14 @@ function reveal(s, ctx) {
 // Label for the Next button, or null when the rules would refuse it.
 function nextLabel(s, ctx) {
   const afterCycle = () => (s.r3.cycle + 1 < (s.r3.cycles ?? CYCLES) ? `Start cycle ${s.r3.cycle + 2}: writing` : 'Break');
+  const nextRound = `Round ${s.round + 2}: ${ROUND_NAMES[s.rounds?.[s.round + 1]]}`;
   switch (s.phase) {
     case 'intro':
-      return SPEED_ROUNDS[s.round] ? 'First question' : 'Start writing';
+      return roundName(s) === 'describe' ? 'Start writing' : 'First question';
     case 'answer': {
       const count = itemCount(s, ctx);
       if (s.item + 1 < count) return `Question ${s.item + 2} of ${count}`;
-      if (s.round + 1 < SPEED_ROUNDS.length) return ROUND_INTROS[s.round + 1];
+      if (s.round + 1 < s.rounds.length) return nextRound;
       return winners(s).length > 1 ? 'Tie-breaker' : 'Final';
     }
     case 'draw':
@@ -73,7 +74,7 @@ function nextLabel(s, ctx) {
     case 'rated':
       return s.item + 1 < s.r3.order.length ? 'Next picture' : afterCycle();
     case 'break':
-      return ROUND_INTROS[s.round + 1];
+      return nextRound;
     case 'tieAnswer':
       return 'Final';
     default:
@@ -122,6 +123,8 @@ export function viewFor(s, who, ctx) {
     step: s.step,
     ambient: s.phase === 'lobby' && Boolean(s.ambient),
     round: s.round,
+    kind: roundName(s) ?? null,
+    rounds: s.rounds?.length ?? 0,
     item: s.item,
     itemCount: itemCount(s, ctx),
     cycle: inCycle(s.phase) ? s.r3.cycle : null,

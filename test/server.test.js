@@ -474,6 +474,29 @@ test('a save with too few characters for Round 3 is set aside, unless Round 3 is
   }
 });
 
+test('a save from before rounds had names: a game is set aside, a lobby keeps its players', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const app = await start();
+  await join(app, 'Аня');
+  const file = path.join(app.dataDir, 'game.json');
+  const old = async () => {
+    const { rounds, ...saved } = JSON.parse(await readFile(file, 'utf8'));
+    return saved;
+  };
+  const lobby = await old();
+  await host(app, 'start');
+  await host(app, 'next');
+  const playing = await old();
+  await stop(app);
+  for (const [save, players] of [[playing, 0], [lobby, 1]]) {
+    await writeFile(file, JSON.stringify(save));
+    const again = await start({ dataDir: app.dataDir });
+    const screen = await view(again, 'screen');
+    assert.deepEqual([screen.phase, screen.players.length], ['lobby', players]);
+    await stop(again);
+  }
+});
+
 test('the host can set the cycles; a phone cannot', async () => {
   const app = await start();
   const phone = await join(app, 'Аня');

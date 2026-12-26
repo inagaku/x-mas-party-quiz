@@ -73,9 +73,10 @@ function checkSave(state, ctx) {
   if (JSON.stringify(Object.values(state.pics).sort()) !== JSON.stringify(listed)) {
     throw new Error('its pictures do not match the tasks');
   }
+  if (state.phase !== 'lobby' && !Array.isArray(state.rounds)) throw new Error('it is from an older version');
   // A game that has not finished Round 3 needs a character for every cycle.
   // A save without its own number of cycles was dealt in fours.
-  if (state.r3 && state.round < 3) {
+  if (state.r3 && state.round <= state.rounds.indexOf('describe')) {
     const { deck, cycles } = state.r3;
     if (deck.length !== (cycles ? cycles * state.players.length : 4 * CYCLES)) throw new Error('its characters do not match its cycles');
   }

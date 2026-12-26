@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, dispatch, GameError } from '../src/game.js';
+import { createGame, dispatch, GameError, roundName } from '../src/game.js';
 import { ctx, play } from './helpers.js';
 
 const join = (name) => ({ type: 'join', name, token: `token-${name}` });
@@ -28,6 +28,14 @@ const refuses = (state, action) => {
 };
 // The first question of a speed round. Round 2 (index 2) sits between them and is not played here.
 const inRound = (round) => ({ ...game(), round });
+
+test('start fixes the list of rounds', () => {
+  assert.deepEqual(createGame(ctx).rounds, []);
+  const s = play(lobby('Аня'), start);
+  assert.deepEqual(s.rounds, ['emoji', 'humans', 'describe', 'descriptions', 'truth']);
+  assert.equal(roundName(s), 'emoji');
+  assert.deepEqual(play(s, { type: 'newGame' }).rounds, []);
+});
 
 test('first buzz wins', () => {
   let s = game();

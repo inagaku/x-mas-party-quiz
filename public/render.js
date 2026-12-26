@@ -68,37 +68,37 @@ function emojiTask(v, title, sub) {
 }
 
 // What each round is about, shown before it starts. Players read it on the screen, the host on the host page.
-const INTROS = [
-  { title: 'Эмодзи-шифр', volume: '8 вопросов', rules: [
+const INTROS = {
+  emoji: { title: 'Эмодзи-шифр', volume: '8 вопросов', rules: [
     'На экране — фильм или мультфильм, зашифрованный в эмодзи.',
     'Знаешь ответ — жми «Знаю!» на телефоне. Кто нажал первым, говорит вслух.',
     'Верно — 1 очко. Ошибка — пропускаешь этот вопрос, а остальные отвечают дальше.',
   ] },
-  { title: 'Кто это?', volume: '12 картинок', rules: [
+  humans: { title: 'Кто это?', volume: '12 картинок', rules: [
     'На картинке — герой мультфильма, которого ИИ превратил в человека.',
     'Узнаёшь героя — жми «Знаю!» и называй его вслух.',
     'Верно — 1 очко. Ошибка — пропускаешь эту картинку.',
   ] },
-  { title: 'Опиши персонажа', rules: [
+  describe: { title: 'Опиши персонажа', rules: [
     'На телефоне появится тайный персонаж. За 20 секунд опиши его, не называя имя и фильм.',
     'ИИ нарисует картинки по описаниям. Угадывай чужих персонажей: верный ответ — 1 очко.',
     'Потом все, кроме автора, оценят сходство от 1 до 5. Автор получит среднюю оценку.',
   ] },
-  { title: 'Что за кино?', volume: '12 вопросов', rules: [
+  descriptions: { title: 'Что за кино?', volume: '12 вопросов', rules: [
     'На экране — смешное и запутанное описание фильма или мультфильма.',
     'Знаешь, что это, — жми «Знаю!» и называй вслух.',
     'Верно — 1 очко. Ошибка — пропускаешь этот вопрос.',
   ] },
-  { title: 'Правда или ИИ?', volume: '6 вопросов', rules: [
+  truth: { title: 'Правда или ИИ?', volume: '6 вопросов', rules: [
     'На экране — три факта о Новом годе и Рождестве. Два настоящие, один выдумал ИИ.',
     'Знаешь, где выдумка, — жми «Знаю!» и называй её номер.',
     'Верно — 1 очко. Попытка на каждый вопрос только одна.',
   ] },
-];
-const roundOf = (v) => `Раунд ${v.round + 1} из 5`;
+};
+const roundOf = (v) => `Раунд ${v.round + 1} из ${v.rounds}`;
 
 function intro(v) {
-  const { title, volume, rules } = INTROS[v.round];
+  const { title, volume, rules } = INTROS[v.kind];
   return top(v, title, `${roundOf(v)}. ${volume ?? rounds(v.cycles)}`)
     + stack('truth rules', ...rules.map((text, i) => `<div class="card line"><b>${i + 1}</b><span>${text}</span></div>`));
 }
@@ -128,8 +128,8 @@ function truthTask(v) {
   );
 }
 
-const SPEED = { 0: (v) => emojiTask(v, 'Эмодзи-шифр', counter(v, 'Вопрос')), 1: humansTask, 3: descriptionTask, 4: truthTask };
-const speed = (v) => SPEED[v.round](v);
+const SPEED = { emoji: (v) => emojiTask(v, 'Эмодзи-шифр', counter(v, 'Вопрос')), humans: humansTask, descriptions: descriptionTask, truth: truthTask };
+const speed = (v) => SPEED[v.kind](v);
 
 // A long list of names would not fit; the row already shows who plays.
 const tied = (v) => (v.eligible.length > 3 ? `Играют ${v.eligible.length} из ${v.players.length}` : `Играют: ${esc(names(v, v.eligible))}`);
@@ -140,7 +140,7 @@ function revealed(v, say) {
   const { name, text, authorId } = v.reveal;
   const length = [...text].length;
   const size = length > 240 ? ' tiny' : length > 120 ? ' small' : '';
-  return top(v, 'Похож?', counter({ ...v, round: 2 }, 'Картинка'), say) + stamp(v.task.picture, '') + stack(
+  return top(v, 'Похож?', counter(v, 'Картинка'), say) + stamp(v.task.picture, '') + stack(
     'reveal',
     `<p class="answer">${esc(name)}</p>`,
     `<div class="card desc${size}"><p>${esc(text)}</p><span>Автор: ${esc(nameOf(v, authorId))}</span></div>`,
@@ -176,11 +176,11 @@ const SCREENS = {
     return `${top(v, 'Опиши персонажа', cycle(v), doneOf(v, v.players.length))}<div class="card timer"><b data-countdown>${left}</b><span data-seconds>${seconds(left)}</span></div>`;
   },
   draw: (v) => `${top(v, 'ИИ рисует…', cycle(v))}<div class="card easel${v.drawing ? ' busy' : ''}">${painting}</div><p class="centre status"><span class="tag">${v.drawing ? 'Снежная мастерская за работой' : 'Картинки готовы!'}</span></p>`,
-  guess: (v) => `${top(v, 'Кого описали?', counter({ ...v, round: 2 }, 'Картинка'), buzzTag(v))}${stamp(v.task.picture, '')}<p class="card ask-who">Кто узнает<br>персонажа?</p>`,
+  guess: (v) => `${top(v, 'Кого описали?', counter(v, 'Картинка'), buzzTag(v))}${stamp(v.task.picture, '')}<p class="card ask-who">Кто узнает<br>персонажа?</p>`,
   rate: (v) => revealed(v, doneOf(v, v.players.length - 1) + verdict(v)),
   // Alone, nobody was there to guess, so there is no verdict.
   rated: (v) => revealed(v, `<div class="tag gold">${esc(nameOf(v, v.reveal.authorId))}: +${points(v.reveal.points)}</div>${v.players.length === 1 ? '' : verdict(v)}`),
-  break: (v) => `${top(v, 'Антракт!', 'Впереди ещё два раунда')}<p class="centre olivier">Пора за оливье</p><p class="centre come-back"><span class="tag">Продолжим, когда все вернутся к столу</span></p>`,
+  break: (v) => `${top(v, 'Антракт!', `Впереди ещё ${{ 2: 'два', 3: 'три', 4: 'четыре' }[v.rounds - v.round - 1]} раунда`)}<p class="centre olivier">Пора за оливье</p><p class="centre come-back"><span class="tag">Продолжим, когда все вернутся к столу</span></p>`,
   tie,
   tieAnswer: tie,
   final,
@@ -224,7 +224,7 @@ function buzzScreen(v) {
 }
 
 function phoneAnswer(v) {
-  const truth = v.round === 4 && v.phase === 'answer';
+  const truth = v.kind === 'truth' && v.phase === 'answer';
   if (v.solvedBy === v.me.id) {
     return `${header(v)}<div class="got" data-status><p class="answer">${truth ? `Выдумка&nbsp;— номер ${v.answer.invented + 1}` : esc(v.answer)}</p><p class="ph-title">Верно!${v.phase === 'tieAnswer' ? '' : ' +1'}</p></div>${
       truth ? `<p class="ph-note">${esc(v.answer.note)}</p>` : ''}${foot('Смотри на большой экран')}`;
@@ -258,7 +258,7 @@ function rated(v) {
 
 const PHONE = {
   lobby: (v) => `<div class="mine-big">${mySnowman(v, 'up')}<p class="ph-name">${esc(v.me.name)}</p></div>${bigTitle('Ты в игре!')}<p class="ph-note">Это твой снеговик: он растёт вместе с очками. Отключи автоблокировку экрана, чтобы телефон не заснул</p>${foot('Ждём остальных. Смотри на большой экран')}`,
-  intro: (v) => `${header(v)}<p class="ph-score">${roundOf(v)}</p>${bigTitle(INTROS[v.round].title)}${foot('Правила — на большом экране')}`,
+  intro: (v) => `${header(v)}<p class="ph-score">${roundOf(v)}</p>${bigTitle(INTROS[v.kind].title)}${foot('Правила — на большом экране')}`,
   question: buzzScreen,
   guess: buzzScreen,
   tie: buzzScreen,
@@ -276,7 +276,10 @@ export const phoneHtml = (view) => (view.me ? PHONE[view.phase](view) : newcomer
 
 // --- Host page: English, with the players' and films' Russian text ---
 
-const ROUND_NAMES = ['Emoji Cipher', 'Characters as Humans', 'Describe It to the AI', 'Funny Descriptions', 'Truth or AI'];
+const ROUND_NAMES = {
+  emoji: 'Emoji Cipher', humans: 'Characters as Humans', describe: 'Describe It to the AI',
+  descriptions: 'Funny Descriptions', truth: 'Truth or AI',
+};
 const STATUS = { pending: 'drawing…', ready: 'picture ready', failed: 'picture failed', rewriting: 'rewriting…', skipped: 'skipped, +3', empty: 'no description, 0' };
 // What the codes from Gemini and from our server mean. A code missing here is shown as it is.
 const REASONS = new Map(Object.entries({
@@ -352,7 +355,7 @@ function hostLobby(v) {
 
 function hostBody(v) {
   if (v.phase === 'lobby') return hostLobby(v);
-  if (v.phase === 'intro') return `<p>Players see these rules. Read them out if you like:</p><ol lang="ru">${INTROS[v.round].rules.map((text) => `<li>${text}</li>`).join('')}</ol>`;
+  if (v.phase === 'intro') return `<p>Players see these rules. Read them out if you like:</p><ol lang="ru">${INTROS[v.kind].rules.map((text) => `<li>${text}</li>`).join('')}</ol>`;
   if (v.phase === 'write') return `<p class="big"><b data-countdown></b> s left</p>${entryList(v)}`;
   if (v.phase === 'draw') return entryList(v);
   if (v.phase === 'break') return '<p class="big">Time for a break.</p>';
@@ -419,8 +422,8 @@ function hostTitle(v) {
   if (v.phase === 'final') return 'Final';
   if (v.phase === 'break') return 'Break';
   if (v.phase === 'tie' || v.phase === 'tieAnswer') return 'Tie-breaker';
-  const number = v.itemCount ? `, ${v.round === 2 ? 'picture' : 'question'} ${v.item + 1} of ${v.itemCount}` : '';
-  return `Round ${v.round + 1} of 5: ${ROUND_NAMES[v.round]}${v.cycle === null ? '' : `, cycle ${v.cycle + 1} of ${v.cycles}`}${number}`;
+  const number = v.itemCount ? `, ${v.kind === 'describe' ? 'picture' : 'question'} ${v.item + 1} of ${v.itemCount}` : '';
+  return `Round ${v.round + 1} of ${v.rounds}: ${ROUND_NAMES[v.kind]}${v.cycle === null ? '' : `, cycle ${v.cycle + 1} of ${v.cycles}`}${number}`;
 }
 
 export const hostHtml = (v) => `<section class="play"><h1>${hostTitle(v)}</h1>${hostBody(v)}</section>${scores(v)}${actionBar(v)}`;

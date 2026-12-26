@@ -6,6 +6,9 @@ import { snowman, snowmanRadius } from '../public/sprites.js';
 
 const NAME = '<b>&"';
 const players = [{ id: 'a', name: NAME, score: 7 }, { id: 'b', name: 'Миша', score: 7 }];
+// The page goes by the round's name; the tests mostly name a round by its number.
+const KINDS = ['emoji', 'humans', 'describe', 'descriptions', 'truth'];
+const named = (v) => ({ kind: KINDS[v.round], rounds: 5, ...v });
 const base = {
   role: 'screen', step: 1, round: 0, item: 0, itemCount: 8, cycle: null, msLeft: null, players,
   buzzedBy: null, out: [], winners: null, solvedBy: null, finished: null, reveal: null,
@@ -27,7 +30,7 @@ const SAMPLES = {
   tieAnswer: { round: 4, task: { emojis: '🦊' }, answer: 'Зверополис', solvedBy: 'a', eligible: ['a', 'b'] },
   final: { winners: ['a'] },
 };
-const html = (phase, extra = {}) => screenHtml({ ...base, phase, ...SAMPLES[phase], ...extra });
+const html = (phase, extra = {}) => screenHtml(named({ ...base, phase, ...SAMPLES[phase], ...extra }));
 
 test('points and seconds are declined', () => {
   assert.deepEqual([1, 2, 5, 11, 21].map(points), ['1 очко', '2 очка', '5 очков', '11 очков', '21 очко']);
@@ -145,6 +148,12 @@ test('buzz tag, hint and verdict appear only when they apply', () => {
   assert.ok(!html('tieAnswer').includes('+1'));
 });
 
+test('round numbers and the break follow the number of rounds', () => {
+  assert.ok(html('intro', { kind: 'truth', round: 6, rounds: 7 }).includes('Раунд 7 из 7'));
+  assert.ok(html('break', { round: 2, rounds: 7 }).includes('Впереди ещё четыре раунда'));
+  assert.ok(html('break', { round: 2, rounds: 6 }).includes('Впереди ещё три раунда'));
+});
+
 test('round 5 marks the invented statement and shows the note', () => {
   const out = html('answer', { round: 4, task: { statements: ['раз', 'два', 'три'] }, answer: { invented: 1, note: 'Заметка' } });
   assert.match(out, /invented[^>]*>[^<]*<b>2<\/b>/);
@@ -195,10 +204,10 @@ const ME = {
   id: 'b', name: 'Миша', score: 5, canBuzz: false, isOut: false, isAuthor: false,
   character: null, text: null, submitted: null, rated: null, place: null,
 };
-const phone = (phase, me = {}, extra = {}) => phoneHtml({
+const phone = (phase, me = {}, extra = {}) => phoneHtml(named({
   ...base, ...SAMPLES[phase], role: 'phone', phase, buzzedBy: null, eligible: null,
   me: me && { ...ME, ...me }, freeSeats: me ? null : [], ...extra,
-});
+}));
 const buzzer = (out) => out.match(/<button[^>]*class="bz[^>]*>/)[0];
 const count = (out, pattern) => out.match(pattern)?.length ?? 0;
 
@@ -298,11 +307,11 @@ const ENTRIES = [
   { playerId: 'a', character: 'Карлсон', text: 'живёт на <крыше>', status: 'ready', points: null, submitted: true },
   { playerId: 'b', character: 'Шрек', text: 'зелёный великан', status: 'failed', points: null, submitted: true },
 ];
-const host = (phase, extra = {}) => hostHtml({
+const host = (phase, extra = {}) => hostHtml(named({
   ...base, ...SAMPLES[phase], role: 'host', phase, buzzedBy: null, eligible: null,
   phoneUrl: 'http://192.0.2.1:3000/', hintShown: false, entries: null, elapsedMs: 0, next: null,
   setup: { chosen: null, suggested: 3, max: 3, value: 3, characters: 30 }, ...extra,
-});
+}));
 const has = (out, type) => out.includes(`data-act="${type}"`);
 
 test('host always has scores, free seat and new game', () => {
