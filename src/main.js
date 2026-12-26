@@ -40,6 +40,7 @@ const key = hostKey();
 const phoneUrl = `http://${address || 'localhost'}:${port}/`;
 const server = await createServer({
   tasks: JSON.parse(readFileSync(path.join(root, 'content', 'tasks.json'), 'utf8')),
+  songsDir: path.join(root, 'songs'),
   dataDir,
   hostKey: key,
   publicUrl: phoneUrl,

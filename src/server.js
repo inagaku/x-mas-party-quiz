@@ -1,12 +1,13 @@
 // HTTP, live updates, cookies, saving, picture requests and the writing timer.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { createGame, CYCLES, dispatch, GameError, WRITE_MS } from './game.js';
+import { usableSongs } from './songs.js';
 import { viewFor } from './view.js';
 
 const PUBLIC = fileURLToPath(new URL('../public', import.meta.url));
@@ -15,13 +16,14 @@ const PAGES = { '/': 'phone.html', '/screen': 'screen.html', '/host': 'host.html
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav',
   '.woff2': 'font/woff2', '.ico': 'image/x-icon',
 };
 const EXTENSIONS = { 'image/jpeg': '.jpg', 'image/png': '.png' };
 const ALLOWED = {
   phone: ['join', 'claim', 'buzz', 'describe', 'rate'],
   host: [
-    'showLobby', 'start', 'setCycles', 'correct', 'wrong', 'hint', 'reveal', 'next', 'closeRating',
+    'showLobby', 'start', 'setCycles', 'correct', 'wrong', 'hint', 'play', 'reveal', 'next', 'closeRating',
     'retryPicture', 'skipPicture', 'rewriteSame', 'rewriteNew', 'adjust', 'freeSeat', 'newGame',
   ],
 };
@@ -53,7 +55,7 @@ async function sendFile(res, file, headers) {
     if (!['ENOENT', 'EISDIR', 'ENOTDIR', 'ERR_INVALID_ARG_VALUE'].includes(error.code)) console.error(error);
     return notFound(res);
   }
-  return send(res, 200, body, TYPES[path.extname(file)] ?? 'application/octet-stream', headers);
+  return send(res, 200, body, TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream', headers);
 }
 
 async function readBody(req) {
@@ -83,19 +85,30 @@ function checkSave(state, ctx) {
   viewFor(state, { role: 'host' }, ctx);
 }
 
+function readSongs(dir) {
+  if (!dir) return usableSongs([]);
+  try {
+    return usableSongs(readdirSync(dir));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return usableSongs([]); // no folder: the game has no song round
+  }
+}
+
 export async function createServer({
-  tasks, dataDir, hostKey, publicUrl, drawPicture, writeMs = WRITE_MS, drawMs = DRAW_MS, pingMs = PING_MS,
+  tasks, songsDir, dataDir, hostKey, publicUrl, drawPicture, writeMs = WRITE_MS, drawMs = DRAW_MS, pingMs = PING_MS,
 }) {
   const saveFile = path.join(dataDir, 'game.json');
   const pictures = path.join(dataDir, 'pictures');
   const qr = await QRCode.toString(publicUrl, { type: 'svg' });
+  const { songs, ignored: ignoredSongs } = readSongs(songsDir);
   const streams = new Map(); // response -> { role, token }
   const jobs = new Map(); // "step:playerId" -> AbortController of a picture request
   let timer = null;
   let rewriteTimers = [];
   let closed = false;
 
-  const context = () => ({ now: Date.now(), random: Math.random, tasks, writeMs });
+  const context = () => ({ now: Date.now(), random: Math.random, tasks, songs, ignoredSongs, writeMs });
 
   function load() {
     let text;
@@ -276,6 +289,12 @@ export async function createServer({
     return file ? sendFile(res, file, headers) : notFound(res);
   }
 
+  function song(res, id) {
+    const files = state.songs?.files ?? {};
+    if (!Object.hasOwn(files, id)) return notFound(res);
+    return sendFile(res, path.join(songsDir, files[id]), { 'Cache-Control': 'private, max-age=86400' });
+  }
+
   async function handle(req, res) {
     // Parsed against a fixed origin; the URL class also resolves any ".." segments.
     const url = new URL(`http://quiz${req.url}`);
@@ -285,6 +304,7 @@ export async function createServer({
     if (pathname === '/events') return events(req, res, searchParams.get('role'));
     if (pathname === '/qr.svg') return send(res, 200, qr, TYPES['.svg']);
     if (pathname.startsWith('/pic/')) return picture(res, pathname.slice('/pic/'.length));
+    if (pathname.startsWith('/song/')) return song(res, pathname.slice('/song/'.length));
     if (pathname.startsWith('/public/')) {
       let name;
       try {

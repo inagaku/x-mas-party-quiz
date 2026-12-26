@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, readFile, readdir, stat, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, stat, mkdir, unlink, writeFile, rm } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -574,4 +574,73 @@ test('new game ends an open rewrite quietly', async (t) => {
   assert.equal((await view(app, 'screen')).phase, 'lobby');
   assert.equal(log.mock.callCount(), 2);
   hostView.close();
+});
+
+async function songFolder() {
+  const dir = await tempDir();
+  await writeFile(path.join(dir, 'Секрет.mp3'), 'fake-mp3');
+  await writeFile(path.join(dir, 'notes.txt'), 'x');
+  return dir;
+}
+
+// One player, then to the first song; the pictures of Round 3 are skipped by writing nothing.
+async function toSongs(app) {
+  const phone = await join(app, 'Аня');
+  await host(app, 'setCycles', { value: 1 });
+  await host(app, 'start');
+  for (let i = 0; i < 60; i += 1) {
+    const { phase, kind, step } = await view(app, 'screen');
+    if (phase === 'question' && kind === 'songs') return phone;
+    if (phase === 'question') await host(app, 'reveal');
+    else if (phase === 'write') await act(app, 'phone', { type: 'describe', step, text: '', final: true }, { cookie: phone });
+    else await host(app, 'next');
+  }
+  throw new Error('no song round');
+}
+
+test('the lobby counts the songs and names the files it cannot use', async () => {
+  const app = await start({ songsDir: await songFolder() });
+  const lobby = await view(app, 'host', hostCookie);
+  assert.deepEqual([lobby.songs, lobby.setup.ignoredSongs], [1, ['notes.txt']]);
+  for (const songsDir of [undefined, path.join(app.dataDir, 'nowhere')]) {
+    assert.equal((await view(await start({ songsDir }), 'host', hostCookie)).songs, 0);
+  }
+});
+
+test('a song is served by its id only, and nothing in the reply names it', async () => {
+  const app = await start({ songsDir: await songFolder() });
+  await toSongs(app);
+  const { song } = await view(app, 'screen');
+  const res = await fetch(`${app.url}/song/${song.id}`);
+  assert.deepEqual([res.status, res.headers.get('content-type'), await res.text()], [200, 'audio/mpeg', 'fake-mp3']);
+  assert.ok(!decodeURIComponent(JSON.stringify([...res.headers])).includes('Секрет'));
+  for (const id of ['unknown', '%2e%2e%2fgame.json', '']) assert.equal(await raw(app, `/song/${id}`), 404, id);
+});
+
+test('only the host plays a clip', async () => {
+  const app = await start({ songsDir: await songFolder() });
+  const cookie = await toSongs(app);
+  const { step } = await view(app, 'screen');
+  assert.equal((await act(app, 'phone', { type: 'play', step, value: 0 }, { cookie })).status, 403);
+  await host(app, 'play', { value: 0 });
+  assert.equal((await view(app, 'screen')).song.ms, 500);
+});
+
+test('a song removed during the game costs nothing but its sound', async () => {
+  const songsDir = await songFolder();
+  const app = await start({ songsDir });
+  await toSongs(app);
+  const { players } = await view(app, 'screen');
+  await host(app, 'adjust', { playerId: players[0].id, delta: 1 });
+  const { song } = await view(app, 'screen');
+  await stop(app);
+  await unlink(path.join(songsDir, 'Секрет.mp3'));
+  const again = await start({ dataDir: app.dataDir, songsDir });
+  const screen = await view(again, 'screen');
+  assert.deepEqual([screen.phase, screen.kind, screen.players[0].score], ['question', 'songs', players[0].score + 1]);
+  assert.equal((await fetch(`${again.url}/song/${song.id}`)).status, 404);
+  await host(again, 'reveal');
+  assert.equal((await view(again, 'screen')).answer, 'Секрет');
+  await host(again, 'next');
+  assert.equal((await view(again, 'screen')).kind, 'descriptions');
 });
