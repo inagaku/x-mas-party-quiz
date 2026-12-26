@@ -271,7 +271,7 @@ test('eligible players are listed in the tie phases only', () => {
 
 test('only the host gets the cycle setup; the number of cycles is public', () => {
   const lobbyState = states[0];
-  assert.deepEqual(host(lobbyState).setup, { chosen: null, suggested: 3, max: 3, value: 3, characters: 14 });
+  assert.deepEqual(host(lobbyState).setup, { chosen: null, suggested: 3, max: 3, value: 3, characters: 14, ignoredSongs: [] });
   assert.equal(screen(lobbyState).setup, undefined);
   assert.equal(phone(lobbyState, lobbyState.players[0].id).setup, undefined);
   assert.equal(screen(at('intro')).cycles, 3);

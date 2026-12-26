@@ -8,24 +8,26 @@ const fail = (message) => {
   throw new GameError(message);
 };
 
-// The order of the evening. Each name, except describe, is also the round's list in the tasks.
-export const ROUNDS = ['emoji', 'humans', 'describe', 'descriptions', 'truth'];
+// The order of the evening. Most names are also the round's list in the tasks.
+export const ROUNDS = ['emoji', 'humans', 'describe', 'songs', 'descriptions', 'truth'];
 const HINT_ROUNDS = ['emoji', 'humans', 'descriptions'];
 export const CYCLES = 3; // the most; also what a save without its own number was dealt for
 export const MAX_PLAYERS = 12;
 export const WRITE_MS = 20000;
+export const CLIPS = [500, 1000, 2000, 4000, 8000, 15000];
+export const ANSWER_MS = 30000; // how much of a song plays once it is solved
 const TEXT_LIMIT = 500;
 const FALLBACK_POINTS = 3; // skipped picture, or nobody rated
 // An entry in one of these states still holds the pictures back.
 export const UNFINISHED = ['pending', 'failed', 'rewriting'];
 const STEPPED = [
-  'buzz', 'correct', 'wrong', 'hint', 'reveal', 'next',
+  'buzz', 'correct', 'wrong', 'hint', 'play', 'reveal', 'next',
   'describe', 'rate', 'closeRating', 'timeUp', 'rewriteTimeUp', 'pictureReady', 'pictureFailed',
 ];
 
 // The host page is English; these refusals can reach both the host and players.
 const HOST_ACTIONS = [
-  'showLobby', 'start', 'setCycles', 'correct', 'wrong', 'hint', 'reveal', 'next', 'closeRating',
+  'showLobby', 'start', 'setCycles', 'correct', 'wrong', 'hint', 'play', 'reveal', 'next', 'closeRating',
   'retryPicture', 'skipPicture', 'rewriteSame', 'rewriteNew', 'adjust', 'freeSeat', 'newGame',
 ];
 const FOR_HOST = {
@@ -48,6 +50,7 @@ export function createGame(ctx) {
     players: [],
     q: freshQuestion(0, []),
     r3: null,
+    songs: null,
     cycles: null, // the host's choice; null follows the suggestion
     pics: Object.fromEntries(ctx.tasks.humans.map(({ file }) => [randomId(ctx), file])),
     tieWinner: null,
@@ -55,6 +58,11 @@ export function createGame(ctx) {
 }
 
 export const roundName = (s) => s.rounds?.[s.round];
+
+// A song nobody has heard yet cannot be guessed.
+export const waitsForClip = (s) => s.phase === 'question' && roundName(s) === 'songs' && s.songs.level === null;
+
+export const itemsIn = (s, ctx) => (roundName(s) === 'songs' ? s.songs.order : ctx.tasks[roundName(s)]).length;
 
 export function dispatch(state, action, ctx) {
   if (!Object.hasOwn(ACTIONS, action.type)) fail('Неизвестное действие');
@@ -109,6 +117,7 @@ function enter(s, phase) {
 
 function openQuestion(s, ctx, eligible = s.players.map((p) => p.id), phase = 'question') {
   s.q = freshQuestion(ctx.now, eligible);
+  if (s.songs) Object.assign(s.songs, { level: null, plays: 0 });
   enter(s, phase);
 }
 
@@ -283,13 +292,17 @@ const ACTIONS = {
     const cycles = cycleChoice(s, ctx).value;
     const deck = shuffle(ctx.tasks.characters.keys(), ctx).slice(0, s.players.length * cycles);
     s.r3 = { deck, cycles, cycle: 0, deadline: 0, order: [], current: null, entries: [] };
-    s.rounds = [...ROUNDS];
+    const songs = ctx.songs ?? [];
+    const files = Object.fromEntries(songs.map((file) => [randomId(ctx), file]));
+    s.songs = songs.length ? { order: shuffle(Object.keys(files), ctx), files, level: null, plays: 0 } : null;
+    s.rounds = ROUNDS.filter((name) => name !== 'songs' || s.songs);
     enter(s, 'intro');
   },
 
   buzz(s, { playerId }) {
     expectPhase(s, ...BUZZING);
     if (!s.q.eligible.includes(playerId) || s.q.out.includes(playerId)) fail('Сейчас вы не отвечаете');
+    if (waitsForClip(s)) fail('Песня ещё не звучала');
     if (s.q.buzzedBy) fail('Кто-то уже отвечает');
     s.q.buzzedBy = playerId;
   },
@@ -311,6 +324,17 @@ const ACTIONS = {
     expectPhase(s, 'question');
     if (!HINT_ROUNDS.includes(roundName(s))) fail('This round has no hints');
     s.q.hintShown = true;
+  },
+
+  // value is an index into CLIPS: the length just heard, or the next one.
+  play(s, { value }) {
+    expectPhase(s, 'question');
+    if (roundName(s) !== 'songs') fail('This round has no songs');
+    if (s.q.buzzedBy) fail('Somebody is answering');
+    const { level } = s.songs;
+    if (!Object.hasOwn(CLIPS, value) || (value !== level && value !== (level ?? -1) + 1)) fail('Clips get longer one step at a time');
+    s.songs.level = value;
+    s.songs.plays += 1;
   },
 
   reveal(s) {
@@ -405,7 +429,7 @@ const ACTIONS = {
       s.item += 1;
       return s.item < s.r3.order.length ? openGuess(s, ctx) : endCycle(s, ctx);
     }
-    if (s.phase === 'answer' && s.item + 1 < ctx.tasks[roundName(s)].length) {
+    if (s.phase === 'answer' && s.item + 1 < itemsIn(s, ctx)) {
       s.item += 1;
       return openQuestion(s, ctx);
     }
@@ -420,7 +444,7 @@ const ACTIONS = {
 
   // step keeps rising, so taps from the previous game stay stale.
   newGame(s) {
-    Object.assign(s, { rounds: [], round: 0, item: 0, q: freshQuestion(0, []), r3: null, tieWinner: null, ambient: true });
+    Object.assign(s, { rounds: [], round: 0, item: 0, q: freshQuestion(0, []), r3: null, songs: null, tieWinner: null, ambient: true });
     for (const player of s.players) player.score = 0;
     enter(s, 'lobby');
   },

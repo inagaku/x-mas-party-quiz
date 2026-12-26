@@ -1,9 +1,12 @@
 // What each role may see. Every view is built from a list of fields, never by copying state.
-import { BUZZING, CYCLES, cycleChoice, freeCharacters, roundName, UNFINISHED, winners } from './game.js';
+import {
+  ANSWER_MS, BUZZING, CLIPS, CYCLES, cycleChoice, freeCharacters, itemsIn, roundName, UNFINISHED, waitsForClip, winners,
+} from './game.js';
+import { songOf } from './songs.js';
 
 const ROUND_NAMES = {
   emoji: 'Emoji Cipher', humans: 'Characters as Humans', describe: 'Describe It to the AI',
-  descriptions: 'Funny Descriptions', truth: 'Truth or AI',
+  songs: 'Guess the Song', descriptions: 'Funny Descriptions', truth: 'Truth or AI',
 };
 const PICTURE_PHASES = ['guess', 'rate', 'rated'];
 const REVEALED = ['answer', 'tieAnswer', 'rate', 'rated'];
@@ -24,6 +27,10 @@ function currentTask(s, ctx) {
     return { task: { picture: entry.picture }, answer: characterName(entry, ctx) };
   }
   if (s.phase !== 'question' && s.phase !== 'answer') return {};
+  if (roundName(s) === 'songs') {
+    const { order, files, level } = s.songs;
+    return { task: { clip: CLIPS[level] ?? null }, answer: songOf(files[order[s.item]]).title };
+  }
   const t = ctx.tasks[roundName(s)][s.item];
   switch (roundName(s)) {
     case 'emoji':
@@ -40,8 +47,25 @@ function currentTask(s, ctx) {
 }
 
 function itemCount(s, ctx) {
-  if (s.phase === 'question' || s.phase === 'answer') return ctx.tasks[roundName(s)].length;
+  if (s.phase === 'question' || s.phase === 'answer') return itemsIn(s, ctx);
   return PICTURE_PHASES.includes(s.phase) ? s.r3.order.length : null;
+}
+
+// For the TV only: what to play. The address says nothing about the title.
+function song(s) {
+  if (roundName(s) !== 'songs' || (s.phase !== 'question' && s.phase !== 'answer')) return null;
+  const { order, files, level, plays } = s.songs;
+  const id = order[s.item];
+  return {
+    id, next: order[s.item + 1] ?? null, from: songOf(files[id]).from,
+    ms: s.phase === 'answer' ? ANSWER_MS : CLIPS[level] ?? null, plays,
+  };
+}
+
+// How many songs are still to come or being played; 0 means the TV needs no sound.
+function songCount(s, ctx) {
+  if (s.phase === 'lobby') return ctx.songs?.length ?? 0;
+  return s.songs && s.round <= s.rounds.indexOf('songs') ? s.songs.order.length : 0;
 }
 
 function finished(s) {
@@ -101,7 +125,7 @@ function me(s, player, ctx) {
   const writing = writingEntry(s, id);
   return {
     id, name, score,
-    canBuzz: BUZZING.includes(s.phase) && s.q.eligible.includes(id) && !s.q.out.includes(id) && !s.q.buzzedBy,
+    canBuzz: BUZZING.includes(s.phase) && s.q.eligible.includes(id) && !s.q.out.includes(id) && !s.q.buzzedBy && !waitsForClip(s),
     isOut: OUT_PHASES.includes(s.phase) && s.q.out.includes(id),
     isAuthor: PICTURE_PHASES.includes(s.phase) && s.r3.current === id,
     character: writing ? characterName(writing.rewrite ?? writing, ctx) : null,
@@ -139,6 +163,8 @@ export function viewFor(s, who, ctx) {
     finished: finished(s),
     drawing: s.phase === 'draw' ? s.r3.entries.some((e) => UNFINISHED.includes(e.status)) : null,
     reveal: reveal(s, ctx),
+    songs: songCount(s, ctx),
+    song: who.role === 'screen' ? song(s) : null,
     task,
     answer: isHost || REVEALED.includes(s.phase) ? answer : null,
     hint: isHost || hintShown ? hint : null,
@@ -147,7 +173,7 @@ export function viewFor(s, who, ctx) {
     return {
       ...view,
       hintShown,
-      setup: s.phase === 'lobby' ? cycleChoice(s, ctx) : null,
+      setup: s.phase === 'lobby' ? { ...cycleChoice(s, ctx), ignoredSongs: ctx.ignoredSongs ?? [] } : null,
       entries: inCycle(s.phase)
         ? s.r3.entries.map((e) => ({
           playerId: e.playerId, character: characterName(e, ctx), text: e.text,
@@ -155,6 +181,7 @@ export function viewFor(s, who, ctx) {
         }))
         : null,
       freeCharacters: s.phase === 'draw' ? freeCharacters(s, ctx).length : null,
+      clipLevel: s.songs?.level ?? null,
       elapsedMs: BUZZING.includes(s.phase) ? ctx.now - s.q.openedAt : null,
       next: nextLabel(s, ctx),
     };
