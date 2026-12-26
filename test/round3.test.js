@@ -13,7 +13,7 @@ const close = { type: 'closeRating' };
 function writing() {
   const joins = NAMES.map((name) => ({ type: 'join', name, token: `token-${name}` }));
   let s = play(createGame(ctx), ...joins, { type: 'start' });
-  while (s.phase !== 'write') s = play(s, reveal, next);
+  while (s.phase !== 'write') s = s.phase === 'intro' ? play(s, next) : play(s, reveal, next);
   return s;
 }
 
@@ -46,25 +46,27 @@ const raters = (s) => ids(s).filter((p) => p !== describer(s));
 const rating = () => play(guessing(), reveal);
 const rateAll = (s, values) => play(s, ...raters(s).map((p, i) => rate(p, values[i])));
 
-test('deck: 8 different characters, a different one for each player in each cycle', () => {
+test('deck: 12 different characters, a different one for each player in each cycle', () => {
   for (let game = 0; game < 200; game += 1) {
     let s = writing();
-    assert.equal(new Set(s.r3.deck).size, 8);
+    assert.equal(new Set(s.r3.deck).size, 12);
     assert.ok(s.r3.deck.every((i) => i >= 0 && i < ctx.tasks.characters.length));
     const given = s.r3.entries.map((e) => e.character);
-    s = play(s, timeUp, next);
-    assert.equal(s.r3.cycle, 1);
-    given.push(...s.r3.entries.map((e) => e.character));
-    assert.equal(new Set(given).size, 8);
+    for (const cycle of [1, 2]) {
+      s = play(s, timeUp, next);
+      assert.equal(s.r3.cycle, cycle);
+      given.push(...s.r3.entries.map((e) => e.character));
+    }
+    assert.equal(new Set(given).size, 12);
     assert.deepEqual(given, s.r3.deck);
   }
 });
 
-test('writing lasts 30 seconds unless ctx says otherwise', () => {
+test('writing lasts 20 seconds unless ctx says otherwise', () => {
   const s = writing();
-  assert.equal(s.r3.deadline, ctx.now + 30000);
+  assert.equal(s.r3.deadline, ctx.now + 20000);
   const done = play(s, timeUp, next);
-  assert.equal(done.r3.deadline, ctx.now + 30000);
+  assert.equal(done.r3.deadline, ctx.now + 20000);
   const short = dispatch(play(s, timeUp), { type: 'next', step: s.step + 1 }, { ...ctx, writeMs: 5 });
   assert.equal(short.r3.deadline, ctx.now + 5);
 });
@@ -200,9 +202,9 @@ test('the host can close the rating', () => {
   assert.equal(entryOf(play(s, close), describer(s)).points, 3);
 });
 
-test('flow: two cycles of writing, then the break and Round 4', () => {
+test('flow: three cycles of writing, then the break and Round 4', () => {
   let s = guessing();
-  for (const cycle of [0, 1]) {
+  for (const cycle of [0, 1, 2]) {
     if (cycle) s = play(s, ...ids(s).map((p) => describe(p, 'рыжий')), ...ids(s).map(ready), next);
     for (let item = 0; item < 4; item += 1) {
       assert.equal(s.phase, 'guess');
@@ -211,20 +213,22 @@ test('flow: two cycles of writing, then the break and Round 4', () => {
       s = play(s, reveal, close, next);
     }
     assert.equal(s.round, 2);
-    if (!cycle) {
+    if (cycle < 2) {
       assert.equal(s.phase, 'write');
-      assert.equal(s.r3.cycle, 1);
+      assert.equal(s.r3.cycle, cycle + 1);
     }
   }
   assert.equal(s.phase, 'break');
+  s = play(s, next);
+  assert.deepEqual([s.phase, s.round], ['intro', 3]);
   s = play(s, next);
   assert.deepEqual([s.phase, s.round, s.item], ['question', 3, 0]);
 });
 
 test('nothing to show: next leaves drawing for the next cycle or the break', () => {
-  let s = play(writing(), timeUp, next);
+  let s = play(writing(), timeUp, next, timeUp, next);
   assert.equal(s.phase, 'write');
-  assert.equal(s.r3.cycle, 1);
+  assert.equal(s.r3.cycle, 2);
   s = play(s, ...ids(s).map((p) => describe(p, 'рыжий')));
   s = play(s, ...ids(s).flatMap((p) => [failed(p), skip(p)]), next);
   assert.equal(s.phase, 'break');
@@ -234,7 +238,7 @@ test('actions in the wrong phase are refused', () => {
   const s = writing();
   const [a] = ids(s);
   const question = play(createGame(ctx), ...NAMES.slice(0, 2).map((name) => (
-    { type: 'join', name, token: name })), { type: 'start' });
+    { type: 'join', name, token: name })), { type: 'start' }, next);
   refuses(question, next);
   const answer = play(question, reveal);
   for (const action of [buzz(answer.players[0].id), reveal, { type: 'hint' }]) refuses(answer, action);

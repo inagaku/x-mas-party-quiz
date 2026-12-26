@@ -9,7 +9,7 @@ const reveal = { type: 'reveal' };
 // The last answer of Round 5 with the given scores, in seat order.
 function lastAnswer(...scores) {
   const joins = scores.map((_, i) => ({ type: 'join', name: `Игрок ${i}`, token: `t${i}` }));
-  const s = play(createGame(ctx), ...joins, { type: 'start' });
+  const s = play(createGame(ctx), ...joins, { type: 'start' }, next);
   s.players.forEach((p, i) => { p.score = scores[i]; });
   return play({ ...s, round: 4, item: ctx.tasks.truth.length - 1 }, reveal);
 }

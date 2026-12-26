@@ -107,9 +107,11 @@ async function host(app, type, fields = {}) {
 async function toWriting(app) {
   const phones = [await join(app, 'Аня'), await join(app, 'Боря')];
   await host(app, 'start');
+  await host(app, 'next');
   for (let i = 0; i < 4; i += 1) {
     await host(app, 'reveal');
     await host(app, 'next');
+    if (i % 2) await host(app, 'next'); // past the next round's introduction
   }
   assert.equal((await view(app, 'screen')).phase, 'write');
   return phones;
@@ -204,6 +206,7 @@ test('a phone cannot act as another player', async () => {
   const anya = await join(app, 'Аня');
   const borya = await join(app, 'Боря');
   await host(app, 'start');
+  await host(app, 'next');
   const other = (await view(app, 'phone', borya)).me.id;
   const { step } = await view(app, 'screen');
   await act(app, 'phone', { type: 'buzz', step, playerId: other }, { cookie: anya });
@@ -247,9 +250,11 @@ test('qr code and round 2 pictures', async () => {
   await join(app, 'Аня');
   await join(app, 'Боря');
   await host(app, 'start');
+  await host(app, 'next');
   await host(app, 'reveal');
   await host(app, 'next');
   await host(app, 'reveal');
+  await host(app, 'next');
   await host(app, 'next');
   const { task } = await view(app, 'screen');
   assert.match(task.picture, /^\w+$/);
@@ -296,7 +301,7 @@ test('restart keeps scores, phase and players', async () => {
   const saved = path.join(app.dataDir, 'game.json');
   assert.equal((await stat(saved)).mode & 0o777, 0o600);
   const after = await view(await start({ dataDir: app.dataDir }), 'screen');
-  assert.equal(after.phase, 'question');
+  assert.equal(after.phase, 'intro');
   assert.deepEqual(after.players.map((p) => [p.name, p.score]), [['Аня', 1], ['Боря', 0]]);
 });
 
@@ -450,4 +455,21 @@ test('only the host view carries the phone address', async () => {
   const app = await start();
   assert.equal((await view(app, 'host', hostCookie)).phoneUrl, 'http://192.0.2.1:3000/');
   assert.equal((await view(app, 'screen')).phoneUrl, undefined);
+});
+
+test('a save with too few characters for Round 3 is set aside, unless Round 3 is over', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const app = await start();
+  await join(app, 'Аня');
+  await host(app, 'start');
+  await stop(app);
+  const file = path.join(app.dataDir, 'game.json');
+  const saved = JSON.parse(await readFile(file, 'utf8'));
+  saved.r3.deck.length = 8;
+  for (const [round, phase] of [[3, 'intro'], [0, 'lobby']]) {
+    await writeFile(file, JSON.stringify({ ...saved, round }));
+    const again = await start({ dataDir: app.dataDir });
+    assert.equal((await view(again, 'screen')).phase, phase);
+    await stop(again);
+  }
 });

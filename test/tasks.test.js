@@ -18,7 +18,7 @@ test('emoji puzzles and hints', () => {
     assert.ok(parts.length >= 4 && parts.length <= 5, emojis);
     assert.ok(parts.every((p) => /\p{Extended_Pictographic}/u.test(p)), emojis);
   }
-  for (const { answer, hint } of [...tasks.emoji, ...tasks.humans]) assert.ok(answer && hint, answer);
+  for (const { answer, hint } of [...tasks.emoji, ...tasks.humans, ...tasks.descriptions]) assert.ok(answer && hint, answer);
 });
 
 test('picture files exist and are not repeated', () => {
@@ -35,9 +35,9 @@ test('characters are unique and not among the pictures', () => {
 });
 
 test('descriptions fit the card and do not give the answer away', () => {
-  for (const { text, answer } of tasks.descriptions) {
-    assert.ok(text.length <= 160, `${answer}: ${text.length}`);
-    const used = words(text);
+  for (const { text, answer, hint } of tasks.descriptions) {
+    assert.ok(text.length <= 175 && hint.length <= 85, `${answer}: ${text.length}, ${hint.length}`);
+    const used = words(`${text} ${hint}`);
     for (const word of words(answer).filter((w) => w.length >= 4)) assert.ok(!used.includes(word), `${answer}: ${word}`);
   }
 });

@@ -9,7 +9,7 @@ const next = { type: 'next' };
 const reveal = { type: 'reveal' };
 
 const lobby = (...names) => play(createGame(ctx), ...names.map(join));
-const game = () => play(lobby('Аня', 'Миша'), start);
+const game = () => play(lobby('Аня', 'Миша'), start, next);
 const id = (s, name) => s.players.find((p) => p.name === name).id;
 const player = (s, name) => s.players.find((p) => p.name === name);
 const buzz = (s, name) => ({ type: 'buzz', playerId: id(s, name) });
@@ -74,21 +74,26 @@ test('a tap carrying an old step is refused', () => {
   refuses(s, { ...next, step: undefined });
 });
 
-test('hints only in the first two rounds', () => {
+test('hints in every speed round except Truth or AI', () => {
   const hint = { type: 'hint' };
-  for (const round of [0, 1]) {
+  for (const round of [0, 1, 3]) {
     const s = inRound(round);
     const shown = play(s, hint);
     assert.equal(shown.q.hintShown, true);
     assert.equal(shown.step, s.step);
   }
-  for (const round of [3, 4]) refuses(inRound(round), hint);
+  refuses(inRound(4), hint);
 });
 
 // Answers questions with next until the speed questions stop; returns what was visited.
 function walk(s) {
   const seen = [];
-  while (s.phase === 'question') {
+  while (s.phase === 'question' || s.phase === 'intro') {
+    if (s.phase === 'intro') {
+      seen.push(`intro ${s.round}`);
+      s = play(s, next);
+      continue;
+    }
     seen.push(`${s.round}.${s.item}`);
     const { step } = s;
     s = play(s, reveal, next);
@@ -98,13 +103,13 @@ function walk(s) {
 }
 
 test('next walks through items and rounds up to Round 3', () => {
-  assert.deepEqual(walk(game()), [['0.0', '0.1', '1.0', '1.1'], 'write 2']);
+  assert.deepEqual(walk(game()), [['0.0', '0.1', 'intro 1', '1.0', '1.1', 'intro 2'], 'write 2']);
 });
 
 test('next walks through the last two rounds, then ends', () => {
   const s = inRound(3);
   s.players[0].score = 1; // a single leader, so no tie-breaker
-  assert.deepEqual(walk(s), [['3.0', '3.1', '4.0', '4.1'], 'final 4']);
+  assert.deepEqual(walk(s), [['3.0', '3.1', 'intro 4', '4.0', '4.1'], 'final 4']);
 });
 
 test('a new question forgets the previous one', () => {
@@ -133,12 +138,13 @@ test('refusals to players are in Russian', () => {
   assert.throws(() => play(lobby('Аня'), join('Аня')), /[а-я]/i);
 });
 
-test('start needs two to four players', () => {
-  refuses(lobby('Аня'), start);
-  for (const names of [['Аня', 'Миша'], ['Аня', 'Миша', 'Оля'], ['Аня', 'Миша', 'Оля', 'Петя']]) {
+test('start needs one to four players', () => {
+  refuses(lobby(), start);
+  for (const names of [['Аня'], ['Аня', 'Миша'], ['Аня', 'Миша', 'Оля'], ['Аня', 'Миша', 'Оля', 'Петя']]) {
     const s = play(lobby(...names), start);
-    assert.equal(s.phase, 'question');
+    assert.deepEqual([s.phase, s.round], ['intro', 0]);
     refuses(s, start);
+    assert.equal(play(s, next).phase, 'question');
   }
 });
 
@@ -195,4 +201,23 @@ test('dispatch never changes its input; unknown actions are refused', () => {
   dispatch(s, { type: 'reveal', step: s.step }, ctx);
   assert.deepEqual(s, before);
   refuses(s, { type: 'cheat' });
+});
+
+test('one player can play to the final', () => {
+  let s = play(lobby('Аня'), start);
+  const phases = new Set();
+  for (let i = 0; s.phase !== 'final' && i < 200; i += 1) {
+    phases.add(s.phase);
+    const step = {
+      question: [reveal],
+      guess: [reveal],
+      rate: [{ type: 'closeRating' }],
+      write: [{ type: 'describe', playerId: id(s, 'Аня'), text: 'описание', final: true }],
+      draw: [{ type: 'pictureReady', playerId: id(s, 'Аня'), picture: 'p.jpg' }, next],
+    }[s.phase] ?? [next];
+    s = play(s, ...step);
+  }
+  assert.equal(s.phase, 'final');
+  assert.ok(phases.has('guess') && phases.has('rate') && phases.has('break'));
+  assert.equal(player(s, 'Аня').score, 9); // three pictures nobody could rate, 3 points each
 });

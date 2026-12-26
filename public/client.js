@@ -62,7 +62,7 @@ export function connect(who, callback) {
   banner = document.body.appendChild(document.createElement('div'));
   banner.className = 'offline';
   banner.setAttribute('role', 'alert');
-  banner.textContent = NO_LINK;
+  banner.textContent = who === 'phone' ? `${NO_LINK}. Проверь Wi-Fi — подключимся сами` : NO_LINK;
   banner.hidden = true;
   document.addEventListener('visibilitychange', () => { if (!document.hidden) reconnect(); });
   window.addEventListener('pageshow', reconnect);

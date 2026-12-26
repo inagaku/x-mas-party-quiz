@@ -1,9 +1,9 @@
 // What each role may see. Every view is built from a list of fields, never by copying state.
 import { BUZZING, CYCLES, SPEED_ROUNDS, winners } from './game.js';
 
-const ROUND_STARTS = [
-  null, 'Start Round 2: Characters as Humans', 'Start Round 3: writing',
-  'Start Round 4: Funny Descriptions', 'Start Round 5: Truth or AI',
+const ROUND_INTROS = [
+  null, 'Round 2: Characters as Humans', 'Round 3: Describe It to the AI',
+  'Round 4: Funny Descriptions', 'Round 5: Truth or AI',
 ];
 const PICTURE_PHASES = ['guess', 'rate', 'rated'];
 const REVEALED = ['answer', 'tieAnswer', 'rate', 'rated'];
@@ -33,7 +33,7 @@ function currentTask(s, ctx) {
       return { task: { picture }, answer: t.answer, hint: t.hint };
     }
     case 'descriptions':
-      return { task: { text: t.text }, answer: t.answer };
+      return { task: { text: t.text }, answer: t.answer, hint: t.hint };
     default:
       return { task: { statements: t.statements }, answer: { invented: t.invented, note: t.note } };
   }
@@ -59,10 +59,12 @@ function reveal(s, ctx) {
 function nextLabel(s, ctx) {
   const afterCycle = () => (s.r3.cycle + 1 < CYCLES ? `Start cycle ${s.r3.cycle + 2}: writing` : 'Break');
   switch (s.phase) {
+    case 'intro':
+      return SPEED_ROUNDS[s.round] ? 'First question' : 'Start writing';
     case 'answer': {
       const count = itemCount(s, ctx);
       if (s.item + 1 < count) return `Question ${s.item + 2} of ${count}`;
-      if (s.round + 1 < SPEED_ROUNDS.length) return ROUND_STARTS[s.round + 1];
+      if (s.round + 1 < SPEED_ROUNDS.length) return ROUND_INTROS[s.round + 1];
       return winners(s).length > 1 ? 'Tie-breaker' : 'Final';
     }
     case 'draw':
@@ -71,7 +73,7 @@ function nextLabel(s, ctx) {
     case 'rated':
       return s.item + 1 < s.r3.order.length ? 'Next picture' : afterCycle();
     case 'break':
-      return ROUND_STARTS[s.round + 1];
+      return ROUND_INTROS[s.round + 1];
     case 'tieAnswer':
       return 'Final';
     default:
@@ -98,6 +100,7 @@ function me(s, player, ctx) {
     character: writing ? characterName(writing, ctx) : null,
     text: writing ? writing.text : null,
     submitted: writing ? writing.submitted : null,
+    empty: s.phase === 'draw' && s.r3.entries.some((e) => e.playerId === id && e.status === 'empty'),
     rated: s.phase === 'rate' ? Object.hasOwn(currentEntry(s).ratings, id) : null,
     place: s.phase === 'final' ? place(s, player) : null,
   };

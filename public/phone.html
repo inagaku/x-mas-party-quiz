@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#1c5f9c">
+<meta name="theme-color" content="#a01722">
 <title>Новогодняя викторина</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/public/style.css">
@@ -38,6 +38,7 @@ connect('phone', (view) => {
   paint(page, html);
   if (fresh) {
     msg.textContent = '';
+    page.after(msg); // the old page may have held it
     status.textContent = page.querySelector('[data-status]')?.innerText ?? '';
     const box = page.querySelector('textarea');
     if (box) box.value = view.me.text ?? '';
@@ -50,6 +51,14 @@ connect('phone', (view) => {
   }
 });
 
+// Next to what was refused, where the keyboard does not hide it.
+function complain(text, button) {
+  const name = page.querySelector('#name');
+  name?.setAttribute('aria-invalid', 'true');
+  (name ?? button.closest('.ph-bar') ?? (button.matches('.bz') ? page : button)).after(msg);
+  msg.textContent = text;
+}
+
 // The button stays disabled after success, so a second tap does nothing.
 async function send(button, request) {
   if (button.disabled) return false;
@@ -58,7 +67,7 @@ async function send(button, request) {
   const { ok, message } = await request();
   if (!ok) {
     button.disabled = false;
-    msg.textContent = message;
+    complain(message, button);
   }
   return ok;
 }
@@ -68,7 +77,10 @@ const enter = async (button, action) => { if (await send(button, () => act(actio
 
 function buzz(button) {
   navigator.vibrate?.(60);
-  send(button, () => act({ type: 'buzz', step: Number(button.dataset.step) }));
+  const hint = page.querySelector('.ft');
+  const before = hint.textContent;
+  hint.textContent = 'Отправляем…';
+  send(button, () => act({ type: 'buzz', step: Number(button.dataset.step) })).then((ok) => { if (!ok) hint.textContent = before; });
 }
 
 page.addEventListener('pointerdown', (event) => {
@@ -90,7 +102,7 @@ page.addEventListener('click', (event) => {
     const value = Number(page.querySelector('[aria-pressed="true"]').dataset.value);
     send(button, () => act({ type: 'rate', step: Number(rate), value }));
   } else if ('done' in button.dataset) {
-    if (!page.querySelector('textarea').value.trim()) { msg.textContent = 'Напишите описание'; return; }
+    if (!page.querySelector('textarea').value.trim()) { complain('Напишите описание', button); return; }
     clearTimeout(draftTimer);
     send(button, () => describe(true));
   }
@@ -103,11 +115,17 @@ page.addEventListener('submit', (event) => {
 });
 
 page.addEventListener('input', (event) => {
-  if (!event.target.matches('textarea')) return;
   msg.textContent = '';
+  event.target.removeAttribute('aria-invalid');
+  if (!event.target.matches('textarea')) return;
   clearTimeout(draftTimer);
   // In the last second there is no time to wait: the laptop's clock may be slightly ahead.
   draftTimer = setTimeout(() => describe(false), deadline - performance.now() < 1000 ? 0 : 300);
+});
+
+// The part of the page above the keyboard; scale undoes a pinch zoom.
+window.visualViewport?.addEventListener('resize', ({ target }) => {
+  document.body.style.setProperty('--seen', `${target.height * target.scale}px`);
 });
 </script>
 </body>

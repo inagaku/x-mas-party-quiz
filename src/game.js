@@ -10,9 +10,9 @@ const fail = (message) => {
 
 // Task list behind each speed round; round 2 has none.
 export const SPEED_ROUNDS = ['emoji', 'humans', null, 'descriptions', 'truth'];
-const HINT_ROUNDS = [0, 1];
-export const CYCLES = 2;
-const WRITE_MS = 30000;
+const HINT_ROUNDS = [0, 1, 3];
+export const CYCLES = 3;
+export const WRITE_MS = 20000;
 const TEXT_LIMIT = 500;
 const FALLBACK_POINTS = 3; // skipped picture, or nobody rated
 const STEPPED = [
@@ -208,10 +208,10 @@ const ACTIONS = {
 
   start(s, _action, ctx) {
     expectPhase(s, 'lobby');
-    if (s.players.length < 2) fail('At least two players are needed');
+    if (!s.players.length) fail('Nobody has joined yet');
     const deck = shuffle(ctx.tasks.characters.keys(), ctx).slice(0, 4 * CYCLES);
     s.r3 = { deck, cycle: 0, deadline: 0, order: [], current: null, entries: [] };
-    openQuestion(s, ctx);
+    enter(s, 'intro');
   },
 
   buzz(s, { playerId }) {
@@ -295,7 +295,8 @@ const ACTIONS = {
   },
 
   next(s, _action, ctx) {
-    expectPhase(s, 'answer', 'draw', 'rated', 'break', 'tieAnswer');
+    expectPhase(s, 'intro', 'answer', 'draw', 'rated', 'break', 'tieAnswer');
+    if (s.phase === 'intro') return SPEED_ROUNDS[s.round] ? openQuestion(s, ctx) : startWriting(s, ctx);
     if (s.phase === 'tieAnswer') return enter(s, 'final');
     if (s.phase === 'draw') {
       if (s.r3.entries.some((e) => e.status === 'pending' || e.status === 'failed')) {
@@ -319,8 +320,7 @@ const ACTIONS = {
       s.round += 1;
     }
     s.item = 0;
-    if (SPEED_ROUNDS[s.round]) openQuestion(s, ctx);
-    else startWriting(s, ctx);
+    enter(s, 'intro');
   },
 
   adjust(s, { playerId, delta }) {

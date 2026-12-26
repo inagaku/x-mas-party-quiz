@@ -6,7 +6,7 @@ import { ctx, play } from './helpers.js';
 
 const NAMES = ['Аня', 'Боря', 'Вика'];
 const SPEED = ['emoji', 'humans', null, 'descriptions', 'truth'];
-const PHASES = ['lobby', 'question', 'answer', 'write', 'draw', 'guess', 'rate', 'rated', 'break', 'tie', 'tieAnswer', 'final'];
+const PHASES = ['lobby', 'intro', 'question', 'answer', 'write', 'draw', 'guess', 'rate', 'rated', 'break', 'tie', 'tieAnswer', 'final'];
 const REVEALING = ['answer', 'tieAnswer', 'rate', 'rated'];
 
 const lobby = () => play(createGame(ctx), ...NAMES.map((name, i) => ({ type: 'join', name, token: `секретный-токен-${i}` })));
@@ -27,7 +27,7 @@ function walk() {
     const { phase, round, item } = s;
     if (phase === 'question' || phase === 'guess' || phase === 'tie') {
       const [first, second] = s.q.eligible;
-      if (phase === 'question' && round < 2 && item === 0) act({ type: 'hint' });
+      if (phase === 'question' && round !== 4 && item === 0) act({ type: 'hint' });
       if (item === 0) {
         act({ type: 'buzz', playerId: first });
         act({ type: 'wrong', playerId: first });
@@ -73,8 +73,7 @@ function currentAnswer(s) {
 
 const { emoji, humans, descriptions, truth, tie, characters } = ctx.tasks;
 const SECRETS = [
-  ...[...emoji, ...humans].flatMap((t) => [t.answer, t.hint]),
-  ...descriptions.map((t) => t.answer),
+  ...[...emoji, ...humans, ...descriptions].flatMap((t) => [t.answer, t.hint]),
   ...truth.flatMap((t) => [t.note, ...t.sources]),
   ...humans.map((t) => t.file),
   ...characters.map((c) => c.name),
@@ -97,7 +96,7 @@ test('screen and phones never receive a secret before its time', () => {
         allowed.push(currentAnswer(s));
         if (s.round === 4 && s.phase === 'answer') allowed.push('"invented"');
       }
-      if (s.q.hintShown && ['question', 'answer'].includes(s.phase) && s.round < 2) {
+      if (s.q.hintShown && ['question', 'answer'].includes(s.phase) && s.round !== 4) {
         allowed.push(ctx.tasks[SPEED[s.round]][s.item].hint);
       }
       const own = s.phase === 'write' && s.r3.entries.find((e) => e.playerId === who);
@@ -126,14 +125,14 @@ test('next describes the button exactly when Next is allowed', () => {
     if (next) seen.add(next);
   }
   assert.deepEqual([...seen].sort(), [
-    'Break', 'Final', 'Next picture', 'Question 2 of 2', 'Show the pictures',
-    'Start Round 2: Characters as Humans', 'Start Round 3: writing', 'Start Round 4: Funny Descriptions',
-    'Start Round 5: Truth or AI', 'Start cycle 2: writing', 'Tie-breaker',
+    'Break', 'Final', 'First question', 'Next picture', 'Question 2 of 2',
+    'Round 2: Characters as Humans', 'Round 3: Describe It to the AI', 'Round 4: Funny Descriptions',
+    'Round 5: Truth or AI', 'Show the pictures', 'Start cycle 2: writing', 'Start cycle 3: writing', 'Start writing', 'Tie-breaker',
   ]);
 });
 
 test('with no picture ready, next names what follows instead', () => {
-  for (const [cycle, label] of [[0, 'Start cycle 2: writing'], [1, 'Break']]) {
+  for (const [cycle, label] of [[0, 'Start cycle 2: writing'], [1, 'Start cycle 3: writing'], [2, 'Break']]) {
     let s = states.find((x) => x.phase === 'write' && x.r3.cycle === cycle);
     s = play(s, { type: 'timeUp' });
     for (const e of s.r3.entries.filter((x) => x.status === 'pending')) {
@@ -161,7 +160,7 @@ test('task, answer and hint follow the round', () => {
   assert.deepEqual(screen(at('question', 3)).task, { text: 'Описание 1' });
   assert.deepEqual(screen(at('tie')).task, { emojis: tie.emojis });
   assert.equal(screen(at('tieAnswer')).answer, tie.answer);
-  for (const phase of ['lobby', 'write', 'draw', 'break', 'final']) assert.equal(host(at(phase)).task, null, phase);
+  for (const phase of ['lobby', 'intro', 'write', 'draw', 'break', 'final']) assert.equal(host(at(phase)).task, null, phase);
 });
 
 test('counters, time and buzzing', () => {
@@ -184,9 +183,9 @@ test('a phone sees its own character, draft and progress while writing', () => {
   const s = at('write');
   const [a, b] = s.players.map((p) => p.id);
   const writing = play(s, { type: 'describe', playerId: a, text: 'мой текст', final: true }, { type: 'describe', playerId: b, text: 'набираю', final: false });
-  const later = { ...ctx, now: writing.r3.deadline - 30000 + 12000 };
+  const later = { ...ctx, now: writing.r3.deadline - 20000 + 12000 };
   const view = phone(writing, b, later);
-  assert.equal(view.msLeft, 18000);
+  assert.equal(view.msLeft, 8000);
   assert.equal(phone(writing, b, { ...ctx, now: writing.r3.deadline + 1 }).msLeft, 0);
   assert.equal(view.cycle, 0);
   assert.equal(view.itemCount, null);
@@ -195,6 +194,8 @@ test('a phone sees its own character, draft and progress while writing', () => {
   assert.equal(view.me.text, 'набираю');
   assert.equal(view.me.submitted, false);
   assert.equal(host(writing).entries[1].text, 'набираю');
+  const drawing = play(writing, { type: 'describe', playerId: b, text: ' ', final: false }, { type: 'timeUp' });
+  assert.deepEqual([a, b].map((id) => phone(drawing, id).me.empty), [false, true]);
 });
 
 test('guessing and rating a picture', () => {
@@ -254,7 +255,7 @@ test('drawing stays true while a picture is pending or failed', () => {
 });
 
 test('eligible players are listed in the tie phases only', () => {
-  let s = play(createGame(ctx), { type: 'join', name: 'Аня', token: 'a' }, { type: 'join', name: 'Боря', token: 'b' }, { type: 'start' });
+  let s = play(createGame(ctx), { type: 'join', name: 'Аня', token: 'a' }, { type: 'join', name: 'Боря', token: 'b' }, { type: 'start' }, { type: 'next' });
   const ids = s.players.map((p) => p.id);
   assert.equal(viewFor(s, { role: 'screen' }, ctx).eligible, null);
   s = { ...s, phase: 'tie' };

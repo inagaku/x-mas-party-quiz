@@ -12,6 +12,7 @@ const base = {
 const reveal = { name: 'Карлсон', text: '<img src=x>', authorId: 'a', points: 4 };
 const SAMPLES = {
   lobby: {},
+  intro: {},
   question: { task: { emojis: '🏠' } },
   answer: { task: { emojis: '🏠' }, answer: 'Один дома' },
   write: { round: 2, cycle: 0, msLeft: 17500, finished: ['a'] },
@@ -44,6 +45,16 @@ test('every phase renders and escapes what players typed', () => {
     assert.ok(out.includes('&lt;b&gt;&amp;&quot;'), `name missing in ${phase}`);
   }
   assert.ok(html('rate').includes('&lt;img src=x&gt;'));
+});
+
+test('every round is introduced on the screen, phones and host page', () => {
+  ['Эмодзи-шифр', 'Кто это?', 'Опиши персонажа', 'Что за кино?', 'Правда или ИИ?'].forEach((title, round) => {
+    const out = html('intro', { round });
+    assert.ok(out.includes(title) && out.includes(`Раунд ${round + 1} из 5`), title);
+    assert.equal(count(out, /class="card line"/g), 3);
+    assert.ok(phone('intro', {}, { round }).includes(title));
+    assert.equal(count(host('intro', { round, next: 'First question' }), /<li>/g), 3);
+  });
 });
 
 test('lobby counts the players', () => {
@@ -163,6 +174,7 @@ test('phone writing page never changes under the typist', () => {
   assert.equal(phone('write', { ...me, score: 99, text: 'набрано' }, {
     msLeft: 3, finished: ['a'], players: players.map((p) => ({ ...p, score: 42 })),
   }), out);
+  assert.ok(out.indexOf('data-countdown') < out.indexOf('<textarea') && out.indexOf('data-done') < out.indexOf('<textarea'), 'the keyboard would hide them below the box');
   const sent = phone('write', { ...me, submitted: true });
   assert.ok(sent.includes('Отправлено') && !sent.includes('<textarea'));
 });
@@ -179,6 +191,7 @@ test('phone rating: five buttons, none after rating or for the describer', () =>
 
 test('phone draw, rated, break and final', () => {
   assert.ok(phone('draw').includes('ИИ рисует…'));
+  assert.ok(phone('draw', { empty: true }).includes('без картинки') && !phone('draw', { empty: true }).includes('ИИ рисует'));
   assert.ok(phone('rated').includes('+4 очка'));
   assert.ok(phone('break').includes('Антракт!'));
   assert.ok(phone('final', { place: 1 }).includes('Первое место!'));
@@ -205,11 +218,12 @@ test('host always has scores, free seat and new game', () => {
   }
 });
 
-test('host lobby: address, QR code and Start from two players', () => {
+test('host lobby: address, QR code and Start from one player', () => {
   const two = host('lobby');
-  assert.ok(two.includes('http://192.0.2.1:3000/') && two.includes('/qr.svg') && two.includes('2 of 4 joined'));
+  assert.ok(two.includes('http://192.0.2.1:3000/') && two.includes('/qr.svg') && two.includes('2 joined'));
   assert.ok(!/<button[^>]*data-act="start"[^>]*disabled/.test(two));
-  assert.match(host('lobby', { players: [players[0]] }), /<button[^>]*data-act="start"[^>]*disabled/);
+  assert.ok(!/<button[^>]*data-act="start"[^>]*disabled/.test(host('lobby', { players: [players[0]] })));
+  assert.match(host('lobby', { players: [] }), /<button[^>]*data-act="start"[^>]*disabled/);
 });
 
 test('host: Correct and Wrong only when someone has buzzed', () => {
@@ -221,9 +235,9 @@ test('host: Correct and Wrong only when someone has buzzed', () => {
   }
 });
 
-test('host: Show hint only in Rounds 1 and 2', () => {
-  for (const round of [0, 1]) assert.ok(has(host('question', { round, hint: 'х' }), 'hint'));
-  for (const round of [3, 4]) assert.ok(!has(host('question', { round }), 'hint'));
+test('host: Show hint only when the question has one', () => {
+  for (const round of [0, 1, 3]) assert.ok(has(host('question', { round, hint: 'х' }), 'hint'));
+  assert.ok(!has(host('question', { round: 4 }), 'hint'));
   assert.ok(!has(host('tie', { round: 4 }), 'hint'));
 });
 

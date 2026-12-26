@@ -24,17 +24,21 @@ const SPEED = {
 // Round 3, by describer and cycle: who guesses, and the ratings the others give.
 const PICTURES = {
   A: [{ guess: 'B', ratings: { B: 5, C: 4, D: 4 } }, //  4.33 -> 4
-    { guess: '-', ratings: { B: 2, C: 3 } }], //          2.5 -> 3, D never rates
+    { guess: '-', ratings: { B: 2, C: 3 } }, //           2.5 -> 3, D never rates
+    { guess: 'B', ratings: { B: 4, C: 4, D: 4 } }], //    4
   B: [{ guess: 'C', ratings: { A: 5, C: 5, D: 4 } }, //  4.67 -> 5
-    { guess: 'A', ratings: { A: 3, C: 3, D: 3 } }], //    3
+    { guess: 'A', ratings: { A: 3, C: 3, D: 3 } }, //     3
+    { guess: 'A', ratings: { A: 4, C: 4, D: 5 } }], //    4.33 -> 4
   C: [{ guess: 'D', ratings: { A: 1, B: 2, D: 2 } }, //  1.67 -> 2
-    { guess: 'A', ratings: { A: 4, B: 4, D: 5 } }], //    4.33 -> 4
+    { guess: 'A', ratings: { A: 4, B: 4, D: 5 } }, //     4.33 -> 4
+    { guess: 'D', ratings: { A: 3, B: 3, D: 3 } }], //    3
   D: [null, //                                            picture fails, skipped: 3
-    { guess: 'B', ratings: { A: 1, B: 1, C: 2 } }], //    1.33 -> 1
+    { guess: 'B', ratings: { A: 1, B: 1, C: 2 } }, //     1.33 -> 1
+    { guess: '-', ratings: { A: 2, B: 2, C: 2 } }], //    2
 };
-// Describing: A 4+3, B 5+3, C 2+4, D 3+1. Guessing: A 2, B 2, C 1, D 1. Round 3: 9 10 7 5.
-// With the speed rounds (10 9 9 8): A and B tie on 19. B wins the tie-breaker, which adds nothing.
-const FINAL = { A: 19, B: 19, C: 16, D: 13 };
+// Describing: A 4+3+4, B 5+3+4, C 2+4+3, D 3+1+2. Guessing: A 3, B 3, C 1, D 2. Round 3: 14 15 10 8.
+// With the speed rounds (10 9 9 8): A and B tie on 24. B wins the tie-breaker, which adds nothing.
+const FINAL = { A: 24, B: 24, C: 19, D: 16 };
 
 async function post(url, role, body, cookie, status = 200) {
   const res = await fetch(`${url}/act?role=${role}`, {
@@ -85,8 +89,7 @@ function publicTask(v) {
 }
 
 const SECRETS = [
-  ...[...tasks.emoji, ...tasks.humans].flatMap((t) => [t.answer, t.hint]),
-  ...tasks.descriptions.map((t) => t.answer),
+  ...[...tasks.emoji, ...tasks.humans, ...tasks.descriptions].flatMap((t) => [t.answer, t.hint]),
   ...tasks.truth.flatMap((t) => [t.note, ...t.sources]),
   ...tasks.humans.map((t) => t.file),
   ...tasks.characters.map((c) => c.name),
@@ -94,7 +97,7 @@ const SECRETS = [
   '"invented"',
 ];
 
-const hintsPressed = ['0:1', '1:0']; // round:item
+const hintsPressed = ['0:1', '1:0', '3:2']; // round:item
 
 // The task is compared whole (a statement may well contain an answer word); everything else is searched.
 function assertNoLeak(v, hostViews, playerId, letter) {
@@ -117,7 +120,7 @@ function assertNoLeak(v, hostViews, playerId, letter) {
   if (v.phase === 'tieAnswer') allowed.push(tasks.tie.answer);
   if (v.phase === 'rate' || v.phase === 'rated') allowed.push(host.answer);
   if (['question', 'answer'].includes(v.phase) && hintsPressed.includes(`${v.round}:${v.item}`)) {
-    allowed.push(tasks[v.round ? 'humans' : 'emoji'][v.item].hint);
+    allowed.push(tasks[{ 0: 'emoji', 1: 'humans', 3: 'descriptions' }[v.round]][v.item].hint);
   }
   if (v.phase === 'write' && playerId) allowed.push(host.entries.find((e) => e.playerId === playerId).character);
   let json = JSON.stringify({ ...v, task: null });
@@ -251,7 +254,7 @@ test('a whole game: every round, a wrong answer, a skipped picture, a tie and on
   assert.deepEqual(view.winners, [id.B]);
   assert.deepEqual(screen.latest().winners, [id.B]);
   assert.deepEqual(WHO.map((who) => phone[who].latest().me.place), [2, 1, 3, 4]);
-  assert.equal(pictures, 7); // eight described, one skipped
+  assert.equal(pictures, 11); // twelve described, one skipped
   assert.equal(wrongAnswers, 1);
   assert.deepEqual(log.mock.calls.map((c) => c.arguments.join(' ')), ['Picture failed: refused']);
 

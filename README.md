@@ -19,7 +19,7 @@ Only Round 3 (AI pictures) needs the internet.
    GEMINI_API_KEY=your-key-here
    ```
 
-   The key needs billing turned on. One picture costs about $0.03 (Google's price page, read on 2026-12-24). A full game makes 8 pictures; **Try again** asks for one more.
+   The key needs billing turned on. One picture costs about $0.03 (Google's price page, read on 2026-12-24). A full game makes 12 pictures, about $0.40; **Try again** asks for one more.
 
 4. Check the key with one picture:
 
@@ -62,17 +62,17 @@ The TV shows the QR code only before the game starts. To rejoin on another phone
 First, on every phone, yours included, set Auto-Lock (screen timeout) to **Never** or the longest option, and turn off Low Power Mode. A locked phone loses the buzz race.
 
 1. Each player opens the game on their phone and types a name (up to 12 characters).
-2. On the host page, tap **Start**. It works with 2 to 4 players. Nobody new can join after that.
+2. On the host page, tap **Start**. The TV shows what Round 1 is about; every round starts with such a screen. Your page shows the same rules. When everyone is ready, tap **First question** (in Round 3, **Start writing**: the 20 seconds begin at once). You can start as soon as one player has joined; you don't need all four. Nobody new can join after that. With one player, nobody can guess or rate in Round 3: tap **Show answer**, then **Close rating**.
 3. **A question:** it appears on the TV. The first player to tap the buzzer answers aloud. You tap **Correct, +1** or **Wrong**. After "Wrong" the others can buzz. If nobody knows, tap **Show answer**.
-4. **Show hint** is there in Rounds 1 and 2. The host page counts the seconds, so you can wait 20–30 seconds before using it.
+4. **Show hint** is there in Rounds 1, 2 and 4. The host page counts the seconds, so you can wait 20–30 seconds before using it.
 5. The button at the bottom right moves the game on. Its label says what comes next.
 
 The rounds:
 
 1. **Emoji Cipher:** guess the film.
 2. **Characters as Humans:** guess the character in the picture.
-3. **Describe It to the AI,** twice over:
-   - Each player sees a secret character on their phone and has 30 seconds to describe it, without naming it or the film.
+3. **Describe It to the AI,** three times over:
+   - Each player sees a secret character on their phone and has 20 seconds to describe it, without naming it or the film.
    - The AI draws. When every picture is ready or skipped, tap **Show the pictures**.
    - Players guess each picture with the buzzer. The one who described it cannot buzz. A right guess gives 1 point.
    - The others then rate the likeness from 1 to 5, and the author gets the average. If someone does not rate, tap **Close rating**.
@@ -87,7 +87,7 @@ If players tie for first place, a tie-breaker starts. Only the tied players can 
 |---|---|
 | A phone froze or shows «Нет связи с игрой» | Check its Wi-Fi and reload the page. The player keeps their name and score. |
 | A player changes phone or browser | On the host page, under **Scores**, tap **Free seat** next to their name. On the new phone, open the game and tap «Я — *name*». (Before the game starts, Free seat removes the player; they just join again.) |
-| The program stopped, or the laptop restarted | Start it again the same way. The game continues where it was, and open pages reconnect by themselves. A restart during the 30 seconds of writing gives the full time again. |
+| The program stopped, or the laptop restarted | Start it again the same way. The game continues where it was, and open pages reconnect by themselves. A restart during the 20 seconds of writing gives the full time again. |
 | A picture failed | On the host page, tap **Try again**, or **Skip (+3 points)**. |
 | Drawing hangs | Wait up to about 2 minutes. Then **Try again** and **Skip (+3 points)** appear on the host page. |
 | A score is wrong | Use **−** and **+** under **Scores**. |

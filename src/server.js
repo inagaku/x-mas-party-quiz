@@ -6,7 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
-import { createGame, dispatch, GameError } from './game.js';
+import { createGame, CYCLES, dispatch, GameError, WRITE_MS } from './game.js';
 import { viewFor } from './view.js';
 
 const PUBLIC = fileURLToPath(new URL('../public', import.meta.url));
@@ -73,11 +73,13 @@ function checkSave(state, ctx) {
   if (JSON.stringify(Object.values(state.pics).sort()) !== JSON.stringify(listed)) {
     throw new Error('its pictures do not match the tasks');
   }
+  // A game that has not finished Round 3 needs a character for every cycle.
+  if (state.r3 && state.round < 3 && state.r3.deck.length !== 4 * CYCLES) throw new Error('it was made for another number of cycles');
   viewFor(state, { role: 'host' }, ctx);
 }
 
 export async function createServer({
-  tasks, dataDir, hostKey, publicUrl, drawPicture, writeMs = 30000, drawMs = DRAW_MS, pingMs = PING_MS,
+  tasks, dataDir, hostKey, publicUrl, drawPicture, writeMs = WRITE_MS, drawMs = DRAW_MS, pingMs = PING_MS,
 }) {
   const saveFile = path.join(dataDir, 'game.json');
   const pictures = path.join(dataDir, 'pictures');

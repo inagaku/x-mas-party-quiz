@@ -24,7 +24,7 @@ Assumed, not confirmed: the party is around New Year's Eve 2026.
 - Buzzing is on phones only; nobody slaps the table.
 - Round 3 has guessing and then a rating from 1 to 5. The describer gets the average rating, and a correct guess earns 1 point.
 - Secret characters in Round 3 are picked at random.
-- Round 4 has no hints.
+- Round 4 has hints, supplied by the host with the descriptions (this replaces the earlier decision to have none).
 
 ## Approaches considered
 
@@ -40,11 +40,11 @@ Assumed, not confirmed: the party is around New Year's Eve 2026.
 |---|---|---|---|
 | 1. Emoji Cipher | 8 films | 1 per answer | 8 |
 | 2. Characters as Humans | 12 pictures | 1 per answer | 12 |
-| 3. Describe It to the AI | 8 pictures, 2 per player | 1 per guess, plus the average rating (1–5) for your own picture | 16 (6 guesses + 10) |
+| 3. Describe It to the AI | 12 pictures, 3 per player | 1 per guess, plus the average rating (1–5) for your own picture | 24 (9 guesses + 15) |
 | Break | | | |
 | 4. Funny Descriptions | 12 descriptions | 1 per answer | 12 |
 | 5. Truth or AI | 6 sets of three statements | 1 per answer | 6 |
-| **Total** | | | **54** |
+| **Total** | | | **62** |
 
 ### Speed questions (Rounds 1, 2, 4, 5 and guessing in Round 3)
 
@@ -55,15 +55,15 @@ Assumed, not confirmed: the party is around New Year's Eve 2026.
 5. Wrong puts that player out for this question. The other buttons turn on again.
 6. If everyone is out, or nobody knows, the host presses Show answer. Nobody scores.
 
-Hints exist only in Rounds 1 and 2, when the host presses Show hint. The host page counts the seconds since the question opened, so the host can wait 20–30 seconds. Round 5 has no hints **(my call)**, because they would give away the invented statement.
+Hints exist only in Rounds 1, 2 and 4, when the host presses Show hint. The host page counts the seconds since the question opened, so the host can wait 20–30 seconds. Round 5 has no hints **(my call)**, because they would give away the invented statement.
 
 In Round 5, the player says the number of the invented statement. The answer screen marks it.
 
 ### Round 3
 
-There are two cycles. In each one:
+There are three cycles. In each one:
 
-1. **Write.** Each player privately sees one secret character and has 30 seconds to describe it without naming it or the film. All four write at once. The laptop keeps the time. When it runs out, whatever has been typed is sent.
+1. **Write.** Each player privately sees one secret character and has 20 seconds to describe it without naming it or the film. All four write at once. The laptop keeps the time. When it runs out, whatever has been typed is sent.
 2. **Draw.** The laptop asks Gemini for all four pictures at once. The shared screen shows «ИИ рисует…».
 3. **Guess.** Pictures appear one at a time, in random order, as a speed question. The describer cannot buzz.
 4. **Rate.** The character, the description and its author appear. The other three rate the likeness from 1 to 5. This happens even if nobody guessed.
@@ -71,7 +71,7 @@ There are two cycles. In each one:
 
 Random picking:
 
-- Eight different characters are drawn from a list of about 30, with no repeats in a game.
+- Twelve different characters are drawn from a list of about 30, with no repeats in a game.
 - The 12 characters from Round 2 are not on the list.
 
 When something goes wrong **(all my calls)**:
@@ -108,7 +108,8 @@ The approved mockup is `.superpowers/brainstorm/29003-1798119703/content/all-scr
 - Updates reach every page immediately, without refreshing.
 - The state is saved to a file after every change. Restarting the program continues the same game.
 - A phone that reloads or loses Wi-Fi returns to the same player. The host can free a seat if someone changes phones **(my call)**.
-- The game starts with four players. For test runs, the host can start with two or three **(my call)**.
+- Every round opens with a rules screen: what will be shown, how to answer, and how points work. The host moves on when everyone is ready.
+- The game is meant for four players, but the host can start as soon as one has joined.
 
 ### Keeping answers secret
 
