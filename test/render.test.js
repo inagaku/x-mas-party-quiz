@@ -12,7 +12,7 @@ const named = (v) => ({ kind: KINDS[v.round], rounds: 5, ...v });
 const base = {
   role: 'screen', step: 1, round: 0, item: 0, itemCount: 8, cycle: null, msLeft: null, players,
   buzzedBy: null, out: [], winners: null, solvedBy: null, finished: null, reveal: null,
-  drawing: null, task: null, answer: null, hint: null,
+  drawing: null, task: null, answer: null, hint: null, songs: 0, song: null,
 };
 const reveal = { name: 'Карлсон', text: '<img src=x>', authorId: 'a', points: 4 };
 const SAMPLES = {
@@ -310,7 +310,7 @@ const ENTRIES = [
 const host = (phase, extra = {}) => hostHtml(named({
   ...base, ...SAMPLES[phase], role: 'host', phase, buzzedBy: null, eligible: null,
   phoneUrl: 'http://192.0.2.1:3000/', hintShown: false, entries: null, elapsedMs: 0, next: null,
-  setup: { chosen: null, suggested: 3, max: 3, value: 3, characters: 30 }, ...extra,
+  setup: { chosen: null, suggested: 3, max: 3, value: 3, characters: 30, ignoredSongs: [] }, ...extra,
 }));
 const has = (out, type) => out.includes(`data-act="${type}"`);
 
@@ -366,7 +366,7 @@ test('host: every description is visible in Round 3', () => {
 });
 
 test('host lobby: cycle buttons, pictures, cost and why a number is off', () => {
-  const setup = (players, extra) => host('lobby', { players: crowdOf(players), setup: { chosen: null, suggested: 1, max: 2, value: 1, characters: 30, ...extra } });
+  const setup = (players, extra) => host('lobby', { players: crowdOf(players), setup: { chosen: null, suggested: 1, max: 2, value: 1, characters: 30, ignoredSongs: [], ...extra } });
   const out = setup(12);
   assert.ok(out.includes('12 of 12') && out.includes('<b>12 pictures</b>, about $0.36'));
   assert.match(out, /data-value="1" aria-pressed="true"/);
@@ -440,4 +440,47 @@ test('phone: a rewrite shows the writing screen during drawing', () => {
   assert.ok(out.includes('<textarea') && out.includes('data-countdown') && out.includes('Шрек'));
   const waiting = phoneHtml({ ...view, me: { ...me, character: null } });
   assert.ok(!waiting.includes('<textarea') && !waiting.includes('data-countdown'));
+});
+
+const SONG = { kind: 'songs', round: 3, rounds: 7, itemCount: 8 };
+const songHost = (clipLevel, extra = {}) => host('question', {
+  ...SONG, task: { clip: clipLevel === null ? null : 500 }, answer: 'ABBA <1>', clipLevel, ...extra,
+});
+const playButtons = (out) => [...out.matchAll(/<button[^>]*data-act="play"([^>]*)>([^<]*)</g)]
+  .map(([, attributes, label]) => [label, attributes.match(/data-value="(\d+)"/)[1], attributes.includes('disabled')]);
+
+test('host: the play buttons follow the clip', () => {
+  assert.deepEqual(playButtons(songHost(null)), [['Play 0.5 s', '0', false]]);
+  assert.deepEqual(playButtons(songHost(1)), [['Longer: 2 s', '2', false], ['Replay 1 s', '1', false]]);
+  assert.deepEqual(playButtons(songHost(5)), [['Longest clip', '5', true], ['Replay 15 s', '5', false]]);
+  assert.ok(playButtons(songHost(1, { buzzedBy: 'b' })).every(([, , disabled]) => disabled));
+  assert.deepEqual(playButtons(host('answer', { ...SONG, task: { clip: 500 }, answer: 'х', clipLevel: 0 })), []);
+  const out = songHost(0);
+  assert.ok(out.includes('Round 4 of 7: Guess the Song, song 1 of 8') && out.includes('ABBA &lt;1&gt;'));
+  assert.ok(!has(out, 'hint') && !out.includes('undefined'));
+});
+
+test('host lobby: the songs found, and the files left out', () => {
+  const setup = { chosen: null, suggested: 3, max: 3, value: 3, characters: 30, ignoredSongs: ['<x>.jpg'] };
+  const out = host('lobby', { songs: 8, setup });
+  assert.ok(out.includes('Songs: <b>8</b>') && out.includes('&lt;x&gt;.jpg'));
+  assert.ok(host('lobby', { songs: 0 }).includes('No songs: the round will be skipped'));
+});
+
+test('song round on the TV', () => {
+  const asked = html('question', { ...SONG, task: { clip: 500 } });
+  assert.ok(asked.includes('Угадай песню') && asked.includes('Раунд 4. Песня 1 из 8') && asked.includes('0,5') && asked.includes('секунды'));
+  assert.ok(html('question', { ...SONG, task: { clip: 8000 } }).includes('секунд<'));
+  assert.ok(html('question', { ...SONG, task: { clip: null } }).includes('Приготовься слушать'));
+  const solved = html('answer', { ...SONG, task: { clip: 500 }, answer: 'ABBA <1>', solvedBy: 'b' });
+  assert.ok(solved.includes('ABBA &lt;1&gt;') && solved.includes('Верно: Миша'));
+  for (const [songs, text] of [[1, '1 песня'], [3, '3 песни'], [8, '8 песен']]) {
+    assert.ok(html('intro', { ...SONG, songs }).includes(`${text}<`), text);
+  }
+});
+
+test('phone: no buzzer before the first clip', () => {
+  const waiting = phone('question', { canBuzz: false }, { ...SONG, task: { clip: null } });
+  assert.ok(buzzer(waiting).includes('disabled') && waiting.includes('Сейчас включим песню'));
+  assert.ok(phone('question', { canBuzz: true }, { ...SONG, task: { clip: 500 } }).includes('Знаю!'));
 });

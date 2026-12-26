@@ -8,13 +8,16 @@
 <link rel="stylesheet" href="/public/style.css">
 </head>
 <body class="screen">
-<main class="scr"><canvas id="scene" aria-hidden="true"></canvas><div id="view"></div></main>
+<main class="scr"><canvas id="scene" aria-hidden="true"></canvas><div id="view"></div><p id="silent" class="tag" role="alert" hidden>Песня не играет. Ведущий покажет ответ</p><button id="sound" type="button" hidden>Включить звук</button></main>
 <script type="module">
 import { connect, paint } from '/public/client.js';
 import { screenHtml } from '/public/render.js';
 import { startScene } from '/public/scene.js';
+import { startSound } from '/public/sound.js';
 
 const scene = startScene(document.getElementById('scene'), 'tv');
+const silent = document.getElementById('silent');
+const sound = startSound({ button: document.getElementById('sound'), onError: (failed) => { silent.hidden = !failed; } });
 let shown;
 const view = document.getElementById('view');
 connect('screen', (data) => {
@@ -25,6 +28,7 @@ connect('screen', (data) => {
   view.classList.toggle('fresh', fresh);
   paint(view, screenHtml(data));
   if (fresh && data.solvedBy) scene.cheer();
+  sound.see(data);
   scene.setParty(data.phase === 'final');
 });
 </script>

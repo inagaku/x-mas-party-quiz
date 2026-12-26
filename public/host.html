@@ -26,7 +26,7 @@ setInterval(elapsed, 250);
 connect('host', (view) => {
   opened = view.elapsedMs === null ? null : performance.now() - view.elapsedMs;
   paint(page, hostHtml(view));
-  const buttons = [...page.querySelectorAll('.bar button')].map(({ dataset }) => [dataset.act, dataset.step, dataset.player]);
+  const buttons = [...page.querySelectorAll('.bar button')].map(({ dataset }) => [dataset.act, dataset.step, dataset.player, dataset.value]);
   guard.see(JSON.stringify(buttons), performance.now());
   elapsed();
 });

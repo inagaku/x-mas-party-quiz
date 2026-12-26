@@ -26,6 +26,8 @@ const seat = (v, id) => v.players.findIndex((p) => p.id === id);
 
 const SEATS = 12; // as MAX_PLAYERS in src/game.js, which this file cannot import
 
+const CLIPS = [0.5, 1, 2, 4, 8, 15]; // in seconds, as CLIPS in src/game.js
+
 const nameOf = (v, id) => v.players.find((p) => p.id === id)?.name ?? '';
 const names = (v, ids) => list.format(ids.map((id) => nameOf(v, id)));
 const sign = (i, mark, label) => `<div class="board c${colourOf(i)}"><b>${mark}</b><span>${label}</span></div>`;
@@ -59,6 +61,8 @@ const counter = (v, word) => `Раунд ${v.round + 1}. ${word} ${v.item + 1} �
 const cycle = (v) => `Раунд 3. Круг ${v.cycle + 1} из ${v.cycles}`;
 const rounds = (n) => `${n} ${{ one: 'круг', few: 'круга' }[plural.select(n)] ?? 'кругов'}`;
 
+const songs = (n) => `${n} ${{ one: 'песня', few: 'песни' }[plural.select(n)] ?? 'песен'}`;
+
 function emojiTask(v, title, sub) {
   const card = `<div class="card emojis">${esc(v.task.emojis)}</div>`;
   if (v.phase === 'question' || v.phase === 'tie') {
@@ -84,6 +88,11 @@ const INTROS = {
     'ИИ нарисует картинки по описаниям. Угадывай чужих персонажей: верный ответ — 1 очко.',
     'Потом все, кроме автора, оценят сходство от 1 до 5. Автор получит среднюю оценку.',
   ] },
+  songs: { title: 'Угадай песню', rules: [
+    'На телевизоре играет кусочек песни: сначала полсекунды, потом всё длиннее.',
+    'Узнаёшь песню — жми «Знаю!» и называй её вслух.',
+    'Верно — 1 очко. Ошибка — пропускаешь эту песню.',
+  ] },
   descriptions: { title: 'Что за кино?', volume: '12 вопросов', rules: [
     'На экране — смешное и запутанное описание фильма или мультфильма.',
     'Знаешь, что это, — жми «Знаю!» и называй вслух.',
@@ -99,7 +108,7 @@ const roundOf = (v) => `Раунд ${v.round + 1} из ${v.rounds}`;
 
 function intro(v) {
   const { title, volume, rules } = INTROS[v.kind];
-  return top(v, title, `${roundOf(v)}. ${volume ?? rounds(v.cycles)}`)
+  return top(v, title, `${roundOf(v)}. ${volume ?? (v.kind === 'songs' ? songs(v.songs) : rounds(v.cycles))}`)
     + stack('truth rules', ...rules.map((text, i) => `<div class="card line"><b>${i + 1}</b><span>${text}</span></div>`));
 }
 
@@ -108,6 +117,15 @@ function humansTask(v) {
   const asked = v.phase === 'question';
   return `<div class="r2">${row(v)}${stamp(v.task.picture, 'big')}<h3>Кто это?</h3><p class="sub">${counter(v, 'Картинка')}</p>${
     stack('side', ...(asked ? [buzzTag(v), hintTag(v)] : [answerLine(v.answer), verdict(v)]))}</div>`;
+}
+
+function songTask(v) {
+  const sub = counter(v, 'Песня');
+  if (v.phase === 'answer') return top(v, 'Угадай песню', sub, verdict(v)) + stack('solved song-over', answerLine(v.answer));
+  const length = v.task.clip / 1000;
+  const card = v.task.clip === null ? '<p>Приготовься слушать</p>'
+    : `<b>${String(length).replace('.', ',')}</b><p>${{ one: 'секунда', many: 'секунд' }[plural.select(length)] ?? 'секунды'}</p>`;
+  return top(v, 'Угадай песню', sub, buzzTag(v)) + stack('ask', `<div class="card song"><i>♪</i>${card}<i>♫</i></div>`);
 }
 
 function descriptionTask(v) {
@@ -128,7 +146,7 @@ function truthTask(v) {
   );
 }
 
-const SPEED = { emoji: (v) => emojiTask(v, 'Эмодзи-шифр', counter(v, 'Вопрос')), humans: humansTask, descriptions: descriptionTask, truth: truthTask };
+const SPEED = { emoji: (v) => emojiTask(v, 'Эмодзи-шифр', counter(v, 'Вопрос')), humans: humansTask, songs: songTask, descriptions: descriptionTask, truth: truthTask };
 const speed = (v) => SPEED[v.kind](v);
 
 // A long list of names would not fit; the row already shows who plays.
@@ -213,7 +231,7 @@ function buzzScreen(v) {
   if (v.phase === 'tie' && !v.eligible.includes(me.id)) {
     return `${header(v)}${bigTitle('Решающий вопрос')}${foot(tied(v))}`;
   }
-  let [cls, label, hint] = ['off', 'Подожди', ''];
+  let [cls, label, hint] = ['off', 'Подожди', v.task?.clip === null ? 'Сейчас включим песню' : ''];
   if (me.isAuthor) [label, hint] = ['Это твоя картинка', 'Не подсказывай!'];
   else if (me.isOut) [label, hint] = ['Пропускаешь этот вопрос', 'Ждём следующий'];
   else if (v.buzzedBy === me.id) [cls, label, hint] = ['mine', 'Отвечаешь ты!', 'Говори вслух'];
@@ -278,7 +296,7 @@ export const phoneHtml = (view) => (view.me ? PHONE[view.phase](view) : newcomer
 
 const ROUND_NAMES = {
   emoji: 'Emoji Cipher', humans: 'Characters as Humans', describe: 'Describe It to the AI',
-  descriptions: 'Funny Descriptions', truth: 'Truth or AI',
+  songs: 'Guess the Song', descriptions: 'Funny Descriptions', truth: 'Truth or AI',
 };
 const STATUS = { pending: 'drawing…', ready: 'picture ready', failed: 'picture failed', rewriting: 'rewriting…', skipped: 'skipped, +3', empty: 'no description, 0' };
 // What the codes from Gemini and from our server mean. A code missing here is shown as it is.
@@ -303,8 +321,9 @@ const REASONS = new Map(Object.entries({
 const why = (code) => (code ? `<p class="why">${esc(REASONS.get(code) ?? code)}</p>` : '');
 
 // Every host action is a button that carries what the server needs.
-const button = (type, label, { step, player, delta, cls = '', confirm, disabled, aria } = {}) => `<button type="button"${cls ? ` class="${cls}"` : ''} data-act="${type}"${
+const button = (type, label, { step, player, delta, value, group, cls = '', confirm, disabled, aria } = {}) => `<button type="button"${cls ? ` class="${cls}"` : ''} data-act="${type}"${
   step === undefined ? '' : ` data-step="${step}"`}${player ? ` data-player="${esc(player)}"` : ''}${delta ? ` data-delta="${delta}"` : ''}${
+  value === undefined ? '' : ` data-value="${value}"`}${group === undefined ? '' : ` data-group="${group}"`}${
   confirm ? ` data-confirm="${esc(confirm)}"` : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}${disabled ? ' disabled' : ''}>${label}</button>`;
 
 function hostTask(v) {
@@ -315,7 +334,7 @@ function hostTask(v) {
   }
   const shown = task.emojis ? `<p class="emoji">${esc(task.emojis)}</p>`
     : task.picture ? `<img class="pic" src="/pic/${esc(task.picture)}" alt="The picture on the screen">`
-      : `<p class="said" lang="ru">${esc(task.text)}</p>`;
+      : task.text ? `<p class="said" lang="ru">${esc(task.text)}</p>` : '';
   return `${shown}<p class="ans">Answer: <b lang="ru">${esc(answer)}</b>${
     v.hint ? `<br>Hint${v.hintShown ? ' (on screen)' : ''}: <span lang="ru">${esc(v.hint)}</span>` : ''}</p>`;
 }
@@ -350,7 +369,9 @@ function cycleSetup(v) {
 
 function hostLobby(v) {
   // The cycles come before the QR code, so they are seen without scrolling before Start.
-  return `<p>Joined: <b>${v.players.length} of ${SEATS}</b></p>${cycleSetup(v)}<p>Phones open <b>${esc(v.phoneUrl)}</b></p><img class="join-qr" src="/qr.svg" alt="QR code of the phone address">`;
+  const { ignoredSongs } = v.setup;
+  return `<p>Joined: <b>${v.players.length} of ${SEATS}</b></p>${cycleSetup(v)}<h2>Songs</h2><p>${v.songs ? `Songs: <b>${v.songs}</b>` : 'No songs: the round will be skipped'}</p>${
+    ignoredSongs.length ? `<p class="why">Cannot use: ${ignoredSongs.map(esc).join(', ')}</p>` : ''}<p>Phones open <b>${esc(v.phoneUrl)}</b></p><img class="join-qr" src="/qr.svg" alt="QR code of the phone address">`;
 }
 
 function hostBody(v) {
@@ -386,6 +407,14 @@ function actionBar(v) {
   const gap = '<span></span>';
   const hint = v.phase === 'question' && v.hint
     ? button('hint', v.hintShown ? 'Hint shown' : 'Show hint', { step, disabled: v.hintShown }) : gap;
+  // In the song round these two take the columns of the hint and of Close rating.
+  const asked = v.phase === 'question' && v.kind === 'songs';
+  const level = v.clipLevel ?? -1;
+  const longest = level === CLIPS.length - 1;
+  const longer = asked && button('play', level < 0 ? `Play ${CLIPS[0]} s` : longest ? 'Longest clip' : `Longer: ${CLIPS[level + 1]} s`, {
+    step, value: longest ? level : level + 1, disabled: longest || Boolean(v.buzzedBy),
+  });
+  const replay = asked && level >= 0 && button('play', `Replay ${CLIPS[level]} s`, { step, value: level, disabled: Boolean(v.buzzedBy) });
   const show = buzzing ? button('reveal', 'Show answer', { step }) : gap;
   const close = v.phase === 'rate' ? button('closeRating', 'Close rating', { step }) : gap;
   const judge = (type, label, cls) => (buzzing && v.buzzedBy ? button(type, label, { step, player: v.buzzedBy, cls }) : gap);
@@ -393,7 +422,7 @@ function actionBar(v) {
   if (v.ambient) main = button('showLobby', 'Show QR code', { cls: 'next' });
   else if (v.phase === 'lobby') main = button('start', `Start (${v.players.length} joined)`, { cls: 'next', disabled: !v.players.length });
   else if (v.next) main = button('next', esc(v.next), { step, cls: 'next' });
-  return `<div class="bar"><p class="msg" role="alert"></p><div class="minor">${hint}${show}${close}</div><div class="main">${judge('correct', 'Correct, +1', 'yes')}${judge('wrong', 'Wrong', 'no')}${main}</div></div>`;
+  return `<div class="bar"><p class="msg" role="alert"></p><div class="minor">${longer || hint}${show}${replay || close}</div><div class="main">${judge('correct', 'Correct, +1', 'yes')}${judge('wrong', 'Wrong', 'no')}${main}</div></div>`;
 }
 
 // The server pushes the new view before it answers, so a second click can land on a button that
@@ -422,7 +451,7 @@ function hostTitle(v) {
   if (v.phase === 'final') return 'Final';
   if (v.phase === 'break') return 'Break';
   if (v.phase === 'tie' || v.phase === 'tieAnswer') return 'Tie-breaker';
-  const number = v.itemCount ? `, ${v.kind === 'describe' ? 'picture' : 'question'} ${v.item + 1} of ${v.itemCount}` : '';
+  const number = v.itemCount ? `, ${{ describe: 'picture', songs: 'song' }[v.kind] ?? 'question'} ${v.item + 1} of ${v.itemCount}` : '';
   return `Round ${v.round + 1} of ${v.rounds}: ${ROUND_NAMES[v.kind]}${v.cycle === null ? '' : `, cycle ${v.cycle + 1} of ${v.cycles}`}${number}`;
 }
 

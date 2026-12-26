@@ -115,6 +115,15 @@ body.screen{height:100vh;height:100dvh;overflow:hidden;display:grid;place-items:
 .olivier{top:11.4cqw;font:900 7.6cqw/1.2 Nunito,sans-serif;text-shadow:calc(.9*var(--px)) calc(.9*var(--px)) 0 var(--ink)}
 .come-back{top:28cqw}
 
+/* Songs */
+.song{height:18cqw;display:flex;align-items:center;justify-content:center;gap:2.4cqw;font-size:4.6cqw;font-weight:900}
+.song b{font:700 12cqw/1 var(--display);color:var(--red);font-variant-numeric:tabular-nums}
+.song i{font-style:normal;font-size:8cqw;line-height:1;color:var(--blue)}
+.song-over{top:17cqw}
+#silent{--px:.2604cqw;position:absolute;left:8cqw;top:33cqw}
+#sound{--px:.2604cqw;position:absolute;right:8cqw;top:33cqw;z-index:2;background:var(--gold);color:var(--ink);border:0;box-shadow:calc(1.6*var(--px)) calc(1.4*var(--px)) 0 var(--ink);font:900 2.4cqw/1.2 Nunito,sans-serif;padding:1cqw 2.4cqw 1.2cqw;cursor:pointer}
+#sound:focus-visible{outline:.4cqw solid #fff;outline-offset:.4cqw}
+
 /* final: the podium stands behind the row of the others */
 .podium{position:absolute;inset:2.2cqw 3cqw .9cqw;text-align:center;display:flex;flex-direction:column}
 .podium.over{bottom:17.4cqw}
