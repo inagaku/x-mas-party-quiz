@@ -47,12 +47,13 @@ export function makeDrawPicture({ apiKey, model = 'gemini-nano-banana-3', fetch 
     if (!image) {
       // The docs do not say where a blocked picture puts its code, so look everywhere it could be.
       const status = reply?.status === 'completed' ? undefined : reply?.status;
-      const code = [reply?.error?.code, reply?.errors?.[0]?.code, status].find((c) => typeof c === 'string' && c);
+      const named = [reply?.error?.code, reply?.errors?.[0]?.code].find((c) => typeof c === 'string' && c);
+      const code = named || (typeof status === 'string' && status);
       const message = reply?.error?.message || reply?.errors?.[0]?.message || 'no picture in the reply';
       throw failure(
         `Gemini HTTP ${response.status}: ${clean(message)}`,
         code ? clean(code.toLowerCase()) : response.ok ? 'no_picture' : `http_${response.status}`,
-        !code && clean(reply ? JSON.stringify(reply, (key, value) => (key === 'data' ? undefined : value)) : raw, REPLY_LIMIT),
+        !named && clean(reply ? JSON.stringify(reply, (key, value) => (key === 'data' ? undefined : value)) : raw, REPLY_LIMIT),
       );
     }
     return { data: Buffer.from(image.data, 'base64'), mimeType: image.mime_type };

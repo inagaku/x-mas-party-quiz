@@ -145,3 +145,12 @@ test('a reply without a code is kept for the log, without picture data or key', 
     return true;
   });
 });
+
+test('a status is not a real code: the reply is still kept for the log', async () => {
+  const body = { status: 'failed', steps: [{ error: { code: 'image_safety' } }] };
+  await assert.rejects(draw(fake(() => Response.json(body)).fetch), (error) => {
+    assert.equal(error.code, 'failed');
+    assert.ok(error.reply?.includes('image_safety'));
+    return true;
+  });
+});
