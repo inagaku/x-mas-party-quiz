@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -16,11 +16,15 @@ const WHO = Object.keys(NAMES);
 
 // Who gets each speed question, in the order of tasks.json ('-' = nobody). Points A B C D:
 const SPEED = {
-  0: 'ABCDABCD', //     2 2 2 2
-  1: 'AAAABBBCCCDD', // 4 3 3 2
-  3: 'ABCDABCDAB--', // 3 3 2 2
-  4: 'ABCDCD', //       1 1 2 2
+  emoji: 'ABCDABCD', //           2 2 2 2
+  humans: 'AAAABBBCCCDD', //      4 3 3 2
+  songs: 'AB', //                 1 1 0 0
+  descriptions: 'ABCDABCDAB--', // 3 3 2 2
+  truth: 'ABCDCD', //             1 1 2 2
 };
+const SONGS = ['Секретная песня раз', 'Секретная песня два'];
+// 100 к 1: which listed answer each player types to every question. A and B share first place.
+const TYPED = { A: 0, B: 0, C: 1, D: 2 }; // 5 5 3 2 in each of three heats
 // Round 3, by describer and cycle: who guesses, and the ratings the others give.
 const PICTURES = {
   A: [{ guess: 'B', ratings: { B: 5, C: 4, D: 4 } }, //  4.33 -> 4
@@ -37,8 +41,13 @@ const PICTURES = {
     { guess: '-', ratings: { A: 2, B: 2, C: 2 } }], //    2
 };
 // Describing: A 4+3+4, B 5+3+4, C 2+4+3, D 3+1+2. Guessing: A 3, B 3, C 1, D 2. Round 3: 14 15 10 8.
-// With the speed rounds (10 9 9 8): A and B tie on 24. B wins the tie-breaker, which adds nothing.
-const FINAL = { A: 24, B: 24, C: 19, D: 16 };
+// The speed rounds give 11 10 9 8 and 100 к 1 gives 15 15 9 6: A and B tie on 40. B wins the tie-breaker, which adds nothing.
+const FINAL = { A: 40, B: 40, C: 28, D: 22 };
+
+async function songFolder(dataDir) {
+  for (const title of SONGS) await writeFile(path.join(dataDir, `${title}.mp3`), 'fake-mp3');
+  return dataDir;
+}
 
 async function post(url, role, body, cookie, status = 200) {
   const res = await fetch(`${url}/act?role=${role}`, {
@@ -82,9 +91,10 @@ function publicTask(v) {
   if (v.phase === 'tie' || v.phase === 'tieAnswer') return { emojis: tasks.tie.emojis };
   if (['guess', 'rate', 'rated'].includes(v.phase)) return { picture: v.task.picture };
   if (v.phase !== 'question' && v.phase !== 'answer') return null;
-  if (v.round === 0) return { emojis: tasks.emoji[v.item].emojis };
-  if (v.round === 1) return { picture: v.task.picture };
-  if (v.round === 3) return { text: tasks.descriptions[v.item].text };
+  if (v.kind === 'emoji') return { emojis: tasks.emoji[v.item].emojis };
+  if (v.kind === 'humans') return { picture: v.task.picture };
+  if (v.kind === 'songs') return { clip: v.task.clip };
+  if (v.kind === 'descriptions') return { text: tasks.descriptions[v.item].text };
   return { statements: tasks.truth[v.item].statements };
 }
 
@@ -94,10 +104,11 @@ const SECRETS = [
   ...tasks.humans.map((t) => t.file),
   ...tasks.characters.map((c) => c.name),
   tasks.tie.answer,
+  ...SONGS,
   '"invented"',
 ];
 
-const hintsPressed = ['0:1', '1:0', '3:2']; // round:item
+const hintsPressed = ['emoji:1', 'humans:0', 'descriptions:2']; // round:item
 
 // The task is compared whole (a statement may well contain an answer word); everything else is searched.
 function assertNoLeak(v, hostViews, playerId, letter) {
@@ -105,6 +116,10 @@ function assertNoLeak(v, hostViews, playerId, letter) {
   assert.deepEqual(v.task, publicTask(v), where);
   if (v.task?.picture) assert.match(v.task.picture, /^[0-9a-z]+$/, where);
   const host = hostViews.find((h) => h.step === v.step);
+  if (v.role === 'phone') assert.equal(v.song, null, where);
+  if (v.phase !== 'board') assert.equal(v.board, null, where);
+  if (v.phase !== 'places') assert.equal(v.places, null, where);
+  assert.equal(v.form, undefined, where);
   // While writing, a phone holds its own character and draft only.
   if (v.phase === 'write') {
     for (const other of host.entries.filter((e) => e.playerId !== playerId)) {
@@ -114,16 +129,17 @@ function assertNoLeak(v, hostViews, playerId, letter) {
   }
   const allowed = [];
   if (v.phase === 'answer') {
-    if (v.round === 4) allowed.push(tasks.truth[v.item].note, '"invented"');
-    else allowed.push(tasks[{ 0: 'emoji', 1: 'humans', 3: 'descriptions' }[v.round]][v.item].answer);
+    if (v.kind === 'truth') allowed.push(tasks.truth[v.item].note, '"invented"');
+    else allowed.push(v.kind === 'songs' ? host.answer : tasks[v.kind][v.item].answer);
   }
   if (v.phase === 'tieAnswer') allowed.push(tasks.tie.answer);
   if (v.phase === 'rate' || v.phase === 'rated') allowed.push(host.answer);
-  if (['question', 'answer'].includes(v.phase) && hintsPressed.includes(`${v.round}:${v.item}`)) {
-    allowed.push(tasks[{ 0: 'emoji', 1: 'humans', 3: 'descriptions' }[v.round]][v.item].hint);
+  if (['question', 'answer'].includes(v.phase) && hintsPressed.includes(`${v.kind}:${v.item}`)) {
+    allowed.push(tasks[v.kind][v.item].hint);
   }
   if (v.phase === 'write' && playerId) allowed.push(host.entries.find((e) => e.playerId === playerId).character);
-  let json = JSON.stringify({ ...v, task: null });
+  // The listed answers and questions of 100 к 1 may hold a word from another round; they are checked above.
+  let json = JSON.stringify({ ...v, task: null, board: null, me: v.me && { ...v.me, questions: null, texts: null } });
   for (const text of allowed) json = json.replaceAll(JSON.stringify(text).slice(1, -1), '');
   for (const secret of SECRETS) {
     assert.ok(!json.includes(JSON.stringify(secret).slice(1, -1)), `${secret} leaked to ${where}`);
@@ -136,7 +152,7 @@ test('a whole game: every round, a wrong answer, a skipped picture, a tie and on
   const log = t.mock.method(console, 'error', () => {});
   const dataDir = await mkdtemp(path.join(tmpdir(), 'quiz-full-'));
   const server = await createServer({
-    tasks, dataDir, hostKey: HOST_KEY, publicUrl: 'http://192.0.2.1:3000/',
+    tasks, songsDir: await songFolder(dataDir), dataDir, hostKey: HOST_KEY, publicUrl: 'http://192.0.2.1:3000/',
     drawPicture: async (text) => {
       if (text === 'описание-D-0') throw new Error('refused');
       return { data: Buffer.from('fake-png'), mimeType: 'image/png' };
@@ -192,27 +208,32 @@ test('a whole game: every round, a wrong answer, a skipped picture, a tie and on
   let wrongAnswers = 0;
   await hostDoes('start');
   while (view.phase !== 'final') {
-    const { phase, round, item } = view;
+    const { phase, kind, item } = view;
     if (phase === 'question') {
-      if (hintsPressed.includes(`${round}:${item}`)) {
+      if (hintsPressed.includes(`${kind}:${item}`)) {
         // Nobody but the host has the hint before it is shown, and everybody has it after.
         const others = [screen, newcomer, ...Object.values(phone)];
         for (const stream of others) {
           await stream.until((v) => v.step === view.step);
-          for (const v of stream.views.filter((o) => o.round === round && o.item === item)) assert.equal(v.hint, null);
+          for (const v of stream.views.filter((o) => o.kind === kind && o.item === item)) assert.equal(v.hint, null);
         }
         const { hint } = view;
         assert.ok(hint);
         await hostDoes('hint');
         for (const stream of others) await stream.until((v) => v.step === view.step && v.hint === hint);
       }
-      if (round === 0 && item === 0) {
+      if (kind === 'songs') {
+        await phoneDoes('A', { type: 'buzz' }, 409); // nothing has played yet
+        await hostDoes('play', { value: 0 });
+        await hostDoes('play', { value: 1 });
+      }
+      if (kind === 'emoji' && item === 0) {
         await phoneDoes('B', { type: 'buzz' });
         await hostDoes('wrong', { playerId: id.B });
         await phoneDoes('B', { type: 'buzz' }, 409);
         wrongAnswers += 1;
       }
-      const who = SPEED[round][item];
+      const who = SPEED[kind][item];
       if (who === '-') await hostDoes('reveal');
       else await answers(who);
     } else if (phase === 'write') {
@@ -238,6 +259,14 @@ test('a whole game: every round, a wrong answer, a skipped picture, a tie and on
       if (Object.keys(ratings).length < 3) await hostDoes('closeRating');
       view = await fresh();
       assert.equal(view.phase, 'rated');
+    } else if (phase === 'fill') {
+      for (const who of WHO) {
+        const texts = tasks.feud[item].map((q) => q.answers[TYPED[who]].text);
+        await phoneDoes(who, { type: 'fill', texts, final: false });
+        await phoneDoes(who, { type: 'fill', texts, final: true });
+      }
+      view = await fresh();
+      assert.deepEqual(view.form, []); // everything is on the list
     } else if (phase === 'tie') {
       assert.deepEqual(view.eligible.map(letter), ['A', 'B']);
       await phoneDoes('C', { type: 'buzz' }, 409);
@@ -295,7 +324,7 @@ test('twelve players over HTTP, with a restart in the middle: nothing leaks', { 
   const hostViews = [];
   const start = async () => {
     server = await createServer({
-      tasks, dataDir, hostKey: HOST_KEY, publicUrl: 'http://192.0.2.1:3000/',
+      tasks, songsDir: await songFolder(dataDir), dataDir, hostKey: HOST_KEY, publicUrl: 'http://192.0.2.1:3000/',
       drawPicture: async () => ({ data: Buffer.from('fake-png'), mimeType: 'image/png' }),
     });
     server.listen(0, '127.0.0.1');
@@ -334,6 +363,7 @@ test('twelve players over HTTP, with a restart in the middle: nothing leaks', { 
 
   await hostDoes('start');
   let restarted = false;
+  let refilled = false;
   let pictures = 0;
   while (view.phase !== 'final') {
     const { phase } = view;
@@ -356,11 +386,28 @@ test('twelve players over HTTP, with a restart in the middle: nothing leaks', { 
       await hostDoes('reveal');
       for (const w of who.filter((o) => o !== author)) await phoneDoes(w, { type: 'rate', value: 4 });
       view = await fresh();
+    } else if (phase === 'fill') {
+      for (const [i, w] of who.entries()) await phoneDoes(w, { type: 'fill', texts: [`тайна-${w}`, '', '', '', ''], final: i === 0 });
+      if (!refilled) {
+        refilled = true;
+        for (const stream of streams) await stream.until((v) => v.step === view.step);
+        await stop();
+        await start();
+        await watch();
+        view = await fresh();
+        for (const [stream, , w] of pages.slice(1)) assert.equal(stream.latest().me.texts[0], `тайна-${w}`);
+      }
+      for (const w of who.slice(1)) await phoneDoes(w, { type: 'fill', texts: [`тайна-${w}`, '', '', '', ''], final: true });
+      view = await fresh();
+      assert.equal(view.form[0].groups.length, 12);
     } else await hostDoes('next');
   }
-  assert.ok(restarted);
+  assert.ok(restarted && refilled);
   assert.equal(pictures, 12); // one cycle for twelve
   for (const [stream] of pages) await stream.until((v) => v.phase === 'final');
   const all = hostViews.flat();
-  for (const [stream, playerId, w] of seen) for (const v of stream.views) assertNoLeak(v, all, playerId, w);
+  for (const [stream, playerId, w] of seen) for (const v of stream.views) {
+    assertNoLeak(v, all, playerId, w);
+    for (const [, author] of JSON.stringify(v).matchAll(/тайна-(.)/g)) assert.ok(author === w && v.phase === 'fill', `${author} leaked to ${w} in ${v.phase}`);
+  }
 });

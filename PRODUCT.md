@@ -37,8 +37,10 @@ Rounds:
 1. Emoji Cipher: guess the film.
 2. Characters as Humans: guess the character in the picture.
 3. Describe It to the AI: write for 20 seconds, AI draws, guess, rate from 1 to 5.
-4. Funny Descriptions: guess the film.
-5. Truth or AI: find the invented statement.
+4. Guess the Song: clips from 0.5 to 15 seconds, guessed with the buzzer. Left out when the song folder is empty.
+5. Funny Descriptions: guess the film.
+6. «100 к 1»: three timed forms of five questions; popular answers are worth more, and the first five places get 5 to 1 points.
+7. Truth or AI: find the invented statement.
 
 A tie for first place opens a tie-breaker for the tied players only.
 
@@ -52,13 +54,14 @@ Durable constraints:
 - Player-facing text is Russian. The host page is English.
 - Names are up to 12 characters.
 - Questions live in `content/tasks.json`, which contains every answer.
+- Songs are files in `songs/`, outside git. A file name is the answer. The TV page needs one click before it may play sound.
 - Each AI picture costs about $0.03 (price read on 2026-12-24).
 
 Open decisions:
 
 - Characters for large groups: the list has 30, so three cycles work for up to 10 players only.
 
-Not included: play over the internet, teams, player accounts, a task editor, sound.
+Not included: play over the internet, teams, player accounts, a task editor, sound outside the song round.
 
 ## Brand Commitments
 

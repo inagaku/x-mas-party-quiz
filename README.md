@@ -29,6 +29,17 @@ Only Round 3 (AI pictures) needs the internet.
 
    It saves `data/try.jpg`. Open it with `open data/try.jpg`. If you see an error instead, fix the key or billing before the party.
 
+## Songs for Round 4
+
+Put the songs in a folder named `songs` in the project folder. About 8 make a good round; every song in the folder is played, in random order.
+
+- Files are `.mp3`, `.m4a` or `.wav`. The file name is the answer: `ABBA - Happy New Year.mp3`.
+- If a song starts too quietly, add the second to start from: `ABBA - Happy New Year @12.mp3`. Players never see the `@12`.
+- The folder is read when the program starts. To change songs, stop the program, change the files and start it again. A game that has already started keeps its own list.
+- The host page shows how many songs it found, before Start. With no songs, the round is left out and the later rounds move up.
+
+File names are answers, so do not open the folder in front of players.
+
 ## Start
 
 Connect the laptop to your home Wi-Fi and plug it in. Then run:
@@ -62,10 +73,11 @@ The TV shows the QR code only before the game starts. To rejoin on another phone
 First, on every phone, yours included, set Auto-Lock (screen timeout) to **Never** or the longest option, and turn off Low Power Mode. A locked phone loses the buzz race.
 
 1. Each player opens the game on their phone and types a name (up to 12 characters).
+   If there are songs, the TV shows «Включить звук». Click it once: you hear two notes. The browser asks for this click again after the page is reloaded.
 2. On the host page, choose the number of **Round 3 cycles** (how many times each player describes a character). It cannot change after Start. The page suggests 3 for 1–4 players, 2 for 5–8 and 1 for 9–12, and follows the number of players until you tap a button; your choice then stays, also after New game. A number that needs more characters than the list has is disabled. Then tap **Start**. You can start as soon as one player has joined; up to 12 can play, and nobody new can join after Start.
    The TV shows what Round 1 is about; every round starts with such a screen. Your page shows the same rules. When everyone is ready, tap **First question** (in Round 3, **Start writing**: the 20 seconds begin at once).
 3. **A question:** it appears on the TV. The first player to tap the buzzer answers aloud. You tap **Correct, +1** or **Wrong**. After "Wrong" the others can buzz. If nobody knows, tap **Show answer**.
-4. **Show hint** is there in Rounds 1, 2 and 4. The host page counts the seconds, so you can wait 20–30 seconds before using it.
+4. **Show hint** is there in Emoji Cipher, Characters as Humans and Funny Descriptions. The host page counts the seconds, so you can wait 20–30 seconds before using it.
 5. The button at the bottom right moves the game on. Its label says what comes next.
 
 The rounds:
@@ -79,8 +91,16 @@ The rounds:
    - Players guess each picture with the buzzer. The one who described it cannot buzz. A right guess gives 1 point.
    - The others then rate the likeness from 1 to 5, and the author gets the average. If someone does not rate, tap **Close rating**.
    - With one player there is nobody to guess or rate: each picture opens with the character and the description, and the player gets 3 points. Just tap the Next button.
-4. A break, then **Funny Descriptions:** guess the film.
-5. **Truth or AI:** the player says the number of the invented statement.
+4. A break, then **Guess the Song:**
+   - Tap **Play 0.5 s**. **Longer** plays 1, 2, 4, 8, then 15 seconds, always from the same place. **Replay** repeats the last length. Nobody can buzz before the first clip.
+   - A buzz stops the music. After **Wrong** it stays silent until you tap a play button.
+   - A right answer gives 1 point at any length. Then the TV shows the title and plays up to 30 seconds more.
+5. **Funny Descriptions:** guess the film.
+6. **«100 к 1»,** three times:
+   - Everyone answers the same five questions on their phone in 60 seconds. The more popular an answer is on the list, the more it is worth.
+   - The game ignores capitals, е/ё and small typos. Your page shows what it could not match, and what it matched only through a typo. Tap what each answer means, or **0**. Anything you leave counts as 0.
+   - **Show answers** opens one question at a time on the TV, then the places. The first five places get 5, 4, 3, 2 and 1 points. Equal totals share a place.
+7. **Truth or AI:** the player says the number of the invented statement.
 
 If players tie for first place, a tie-breaker starts. Only the tied players can buzz, and it adds no points.
 
@@ -90,9 +110,11 @@ If players tie for first place, a tie-breaker starts. Only the tied players can 
 |---|---|
 | A phone froze or shows «Нет связи с игрой» | Check its Wi-Fi and reload the page. The player keeps their name and score. |
 | A player changes phone or browser | On the host page, under **Scores**, tap **Free seat** next to their name. On the new phone, open the game and tap «Я — *name*». (Before the game starts, Free seat removes the player; they just join again.) |
-| The program stopped, or the laptop restarted | Start it again the same way. The game continues where it was, and open pages reconnect by themselves. A restart during the 20 seconds of writing gives the full time again. |
+| The program stopped, or the laptop restarted | Start it again the same way. The game continues where it was, and open pages reconnect by themselves. A restart while players write, or fill in the «100 к 1» form, gives the full time again. |
 | A picture failed | The host page shows the reason. Tap **Try again** (the same text), **Rewrite: same character** or **Rewrite: new character** (the author gets 20 seconds again), or **Skip (+3 points)**. A blocked text will not pass with **Try again**: use a rewrite. |
 | Drawing hangs | Wait up to about 2 minutes. Then the buttons for a failed picture appear on the host page. |
+| No sound from the TV | Click «Включить звук» on the TV page if it is there, then tap **Replay**. Otherwise check the volume and that the laptop sends sound to the TV (System Settings → Sound). |
+| «Песня не играет» on the TV | The file is damaged or missing. Tap **Show answer** and go on. |
 | A score is wrong | Use **−** and **+** under **Scores**. |
 | A button did not react | Wait a second and tap again. The buttons ignore taps right after they change. |
 | The printed address is wrong, or phones cannot open it | Find the laptop's IP address (System Settings → Wi-Fi → Details) and start with `HOST_IP=192.168.1.23 caffeinate -di npm start`, using your number. Also check the firewall (System Settings → Network → Firewall) and that phones are not on the guest network. |
@@ -107,7 +129,9 @@ If the laptop's address changes in the middle of a game, the links change too an
 All questions and answers are in `content/tasks.json`. **It contains every answer**, so do not open it in front of players.
 
 1. On the host page, tap **New game**, then stop the program.
-2. Edit the file. Keep the same number of items in each list, and the same tie-breaker film.
+2. Edit the file. Keep the same number of items in each list, and the same tie-breaker film. The «100 к 1» questions are under `feud`: three groups of five. `points` go from the best answer down and add up to at most 100; `also` lists other wordings that count as the same answer.
+
+   **The «100 к 1» points that came with the program are invented, not a real survey.**
 3. Run `npm test`. It catches common mistakes, such as a text too long for the screen.
 4. Start the program again.
 
@@ -122,6 +146,9 @@ Use other people than your players if you can, or skip through quickly: whoever 
 - [ ] Started with `caffeinate -di npm start`; firewall prompt allowed
 - [ ] The shared screen is on the TV in full screen, and readable from the sofa
 - [ ] With the TV connected, leave the laptop untouched for 15 minutes: the TV and the laptop screen stay on
+- [ ] The songs are in `songs`, the host page shows their number, and «Включить звук» is heard from the TV at a good volume
+- [ ] A 0.5-second clip of each song is heard and is not silence; otherwise add `@seconds` to its name
+- [ ] You have read the «100 к 1» answers and points
 - [ ] On every phone, yours included: Auto-Lock (screen timeout) is Never or the longest option, and Low Power Mode is off
 - [ ] At least two real phones joined with the QR code
 - [ ] The host page is open on your phone and cannot be seen by players
