@@ -1,5 +1,5 @@
 // What each role may see. Every view is built from a list of fields, never by copying state.
-import { BUZZING, CYCLES, cycleChoice, SPEED_ROUNDS, winners } from './game.js';
+import { BUZZING, CYCLES, cycleChoice, freeCharacters, SPEED_ROUNDS, UNFINISHED, winners } from './game.js';
 
 const ROUND_INTROS = [
   null, 'Round 2: Characters as Humans', 'Round 3: Describe It to the AI',
@@ -68,7 +68,7 @@ function nextLabel(s, ctx) {
       return winners(s).length > 1 ? 'Tie-breaker' : 'Final';
     }
     case 'draw':
-      if (s.r3.entries.some((e) => e.status === 'pending' || e.status === 'failed')) return null;
+      if (s.r3.entries.some((e) => UNFINISHED.includes(e.status))) return null;
       return s.r3.entries.some((e) => e.status === 'ready') ? 'Show the pictures' : afterCycle();
     case 'rated':
       return s.item + 1 < s.r3.order.length ? 'Next picture' : afterCycle();
@@ -89,17 +89,23 @@ function place(s, player) {
   return lostTieBreak ? 2 : higher + 1;
 }
 
+// The entry a player is writing for: any during writing, later only an open rewrite.
+function writingEntry(s, id) {
+  if (s.phase !== 'write' && s.phase !== 'draw') return null;
+  return s.r3.entries.find((e) => e.playerId === id && (s.phase === 'write' || e.status === 'rewriting'));
+}
+
 function me(s, player, ctx) {
   const { id, name, score } = player;
-  const writing = s.phase === 'write' ? s.r3.entries.find((e) => e.playerId === id) : null;
+  const writing = writingEntry(s, id);
   return {
     id, name, score,
     canBuzz: BUZZING.includes(s.phase) && s.q.eligible.includes(id) && !s.q.out.includes(id) && !s.q.buzzedBy,
     isOut: OUT_PHASES.includes(s.phase) && s.q.out.includes(id),
     isAuthor: PICTURE_PHASES.includes(s.phase) && s.r3.current === id,
-    character: writing ? characterName(writing, ctx) : null,
-    text: writing ? writing.text : null,
-    submitted: writing ? writing.submitted : null,
+    character: writing ? characterName(writing.rewrite ?? writing, ctx) : null,
+    text: writing ? (writing.rewrite ?? writing).text : null,
+    submitted: writing ? !writing.rewrite && writing.submitted : null,
     empty: s.phase === 'draw' && s.r3.entries.some((e) => e.playerId === id && e.status === 'empty'),
     rated: s.phase === 'rate' ? Object.hasOwn(currentEntry(s).ratings, id) : null,
     place: s.phase === 'final' ? place(s, player) : null,
@@ -127,7 +133,7 @@ export function viewFor(s, who, ctx) {
     winners: s.phase === 'final' ? winners(s) : null,
     solvedBy: REVEALED.includes(s.phase) ? s.q.solvedBy : null,
     finished: finished(s),
-    drawing: s.phase === 'draw' ? s.r3.entries.some((e) => e.status === 'pending' || e.status === 'failed') : null,
+    drawing: s.phase === 'draw' ? s.r3.entries.some((e) => UNFINISHED.includes(e.status)) : null,
     reveal: reveal(s, ctx),
     task,
     answer: isHost || REVEALED.includes(s.phase) ? answer : null,
@@ -141,16 +147,21 @@ export function viewFor(s, who, ctx) {
       entries: inCycle(s.phase)
         ? s.r3.entries.map((e) => ({
           playerId: e.playerId, character: characterName(e, ctx), text: e.text,
-          status: e.status, points: e.points, submitted: e.submitted,
+          status: e.status, points: e.points, submitted: e.submitted, reason: e.reason ?? null,
         }))
         : null,
+      freeCharacters: s.phase === 'draw' ? freeCharacters(s, ctx).length : null,
       elapsedMs: BUZZING.includes(s.phase) ? ctx.now - s.q.openedAt : null,
       next: nextLabel(s, ctx),
     };
   }
   if (who.role !== 'phone') return view;
   const player = s.players.find((p) => p.id === who.playerId);
-  if (player) return { ...view, me: me(s, player, ctx), freeSeats: null };
+  if (player) {
+    const rewrite = s.phase === 'draw' ? writingEntry(s, player.id)?.rewrite : null;
+    if (rewrite) view.msLeft = Math.max(0, rewrite.deadline - ctx.now);
+    return { ...view, me: me(s, player, ctx), freeSeats: null };
+  }
   return {
     ...view,
     me: null,

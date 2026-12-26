@@ -269,3 +269,23 @@ test('only the host gets the cycle setup; the number of cycles is public', () =>
   assert.equal(phone(lobbyState, lobbyState.players[0].id).setup, undefined);
   assert.equal(screen(at('intro')).cycles, 3);
 });
+
+test('a rewrite is shown to its player and the host only', () => {
+  let s = at('write');
+  s = play(s, ...s.players.map((p) => ({ type: 'describe', playerId: p.id, text: 'т', final: true })));
+  const [a, b] = s.r3.entries.map((e) => e.playerId);
+  s = play(s, { type: 'pictureFailed', playerId: b, reason: 'image_safety' });
+  assert.equal(host(s).entries[1].reason, 'image_safety');
+  assert.equal(host(s).freeCharacters, characters.length - s.r3.deck.length);
+  s = play(s, { type: 'rewriteSame', playerId: b }, { type: 'describe', playerId: b, text: 'черн', final: false });
+  const later = { ...ctx, now: ctx.now + 5000 };
+  assert.equal(phone(s, b, later).msLeft, 15000);
+  assert.equal(phone(s, b, later).me.character, characters[s.r3.entries[1].character].name);
+  assert.equal(phone(s, b, later).me.text, 'черн');
+  assert.equal(phone(s, b, later).me.submitted, false);
+  assert.equal(phone(s, a, later).msLeft, null);
+  assert.equal(phone(s, a, later).me.character, null);
+  assert.equal(screen(s).drawing, true);
+  assert.equal(screen(s).msLeft, null);
+  assert.ok(!JSON.stringify(screen(s)).includes('image_safety'));
+});

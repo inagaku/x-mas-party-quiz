@@ -16,15 +16,17 @@ export const MAX_PLAYERS = 12;
 export const WRITE_MS = 20000;
 const TEXT_LIMIT = 500;
 const FALLBACK_POINTS = 3; // skipped picture, or nobody rated
+// An entry in one of these states still holds the pictures back.
+export const UNFINISHED = ['pending', 'failed', 'rewriting'];
 const STEPPED = [
   'buzz', 'correct', 'wrong', 'hint', 'reveal', 'next',
-  'describe', 'rate', 'closeRating', 'timeUp', 'pictureReady', 'pictureFailed',
+  'describe', 'rate', 'closeRating', 'timeUp', 'rewriteTimeUp', 'pictureReady', 'pictureFailed',
 ];
 
 // The host page is English; these refusals can reach both the host and players.
 const HOST_ACTIONS = [
   'start', 'setCycles', 'correct', 'wrong', 'hint', 'reveal', 'next', 'closeRating',
-  'retryPicture', 'skipPicture', 'adjust', 'freeSeat', 'newGame',
+  'retryPicture', 'skipPicture', 'rewriteSame', 'rewriteNew', 'adjust', 'freeSeat', 'newGame',
 ];
 const FOR_HOST = {
   'Этот вопрос уже закрыт': 'This question is already closed',
@@ -71,6 +73,12 @@ export function cycleChoice({ players, cycles }, ctx) {
   const suggested = count > 8 ? 1 : count > 4 ? 2 : 3;
   const max = count ? Math.min(CYCLES, Math.floor(characters / count)) : CYCLES;
   return { chosen, suggested, max, value: Math.min(chosen ?? suggested, max), characters };
+}
+
+// Characters nobody has been dealt in this game, and no rewrite is offering.
+export function freeCharacters({ r3 }, ctx) {
+  const taken = new Set([...r3.deck, ...(r3.retired ?? []), ...r3.entries.map((e) => e.rewrite?.character)]);
+  return [...ctx.tasks.characters.keys()].filter((i) => !taken.has(i));
 }
 
 export function winners({ players, tieWinner }) {
@@ -140,6 +148,28 @@ function endWriting(s) {
     if (!entry.text) Object.assign(entry, { status: 'empty', points: 0 });
   }
   enter(s, 'draw');
+}
+
+function startRewrite(s, playerId, character, ctx) {
+  const entry = drawn(s, playerId, 'failed');
+  entry.status = 'rewriting';
+  entry.rewrite = { character, text: '', deadline: ctx.now + (ctx.writeMs ?? WRITE_MS) };
+}
+
+// A blank rewrite changes nothing: the entry stays failed with what it had.
+function finishRewrite(s, entry) {
+  const { character, text } = entry.rewrite;
+  delete entry.rewrite;
+  const clean = text.trim();
+  if (!clean) {
+    entry.status = 'failed';
+    return;
+  }
+  if (character !== entry.character) {
+    s.r3.deck[s.r3.deck.indexOf(entry.character)] = character;
+    (s.r3.retired ??= []).push(entry.character);
+  }
+  Object.assign(entry, { character, text: clean, status: 'pending', reason: null });
 }
 
 function openGuess(s, ctx) {
@@ -272,11 +302,18 @@ const ACTIONS = {
   },
 
   describe(s, { playerId, text, final }) {
-    expectPhase(s, 'write');
+    expectPhase(s, 'write', 'draw');
     const entry = entryOf(s, playerId);
-    if (entry.submitted) fail('Описание уже отправлено');
+    const rewriting = s.phase === 'draw';
+    if (rewriting ? entry.status !== 'rewriting' : entry.submitted) fail('Описание уже отправлено');
     if (typeof text !== 'string') fail('Напишите описание');
-    entry.text = [...text].slice(0, TEXT_LIMIT).join('');
+    const draft = [...text].slice(0, TEXT_LIMIT).join('');
+    if (rewriting) {
+      entry.rewrite.text = draft;
+      if (final === true) finishRewrite(s, entry);
+      return;
+    }
+    entry.text = draft;
     entry.submitted = final === true;
     if (s.r3.entries.every((e) => e.submitted)) endWriting(s);
   },
@@ -290,12 +327,28 @@ const ACTIONS = {
     Object.assign(drawn(s, playerId, 'pending'), { status: 'ready', picture });
   },
 
-  pictureFailed(s, { playerId }) {
-    drawn(s, playerId, 'pending').status = 'failed';
+  pictureFailed(s, { playerId, reason = null }) {
+    Object.assign(drawn(s, playerId, 'pending'), { status: 'failed', reason });
   },
 
   retryPicture(s, { playerId }) {
-    drawn(s, playerId, 'failed').status = 'pending';
+    Object.assign(drawn(s, playerId, 'failed'), { status: 'pending', reason: null });
+  },
+
+  rewriteSame(s, { playerId }, ctx) {
+    expectPhase(s, 'draw');
+    startRewrite(s, playerId, entryOf(s, playerId).character, ctx);
+  },
+
+  rewriteNew(s, { playerId }, ctx) {
+    expectPhase(s, 'draw');
+    const free = freeCharacters(s, ctx);
+    if (!free.length) fail('No unused characters are left');
+    startRewrite(s, playerId, shuffle(free, ctx)[0], ctx);
+  },
+
+  rewriteTimeUp(s, { playerId }) {
+    finishRewrite(s, drawn(s, playerId, 'rewriting'));
   },
 
   skipPicture(s, { playerId }) {
@@ -325,7 +378,7 @@ const ACTIONS = {
     if (s.phase === 'intro') return SPEED_ROUNDS[s.round] ? openQuestion(s, ctx) : startWriting(s, ctx);
     if (s.phase === 'tieAnswer') return enter(s, 'final');
     if (s.phase === 'draw') {
-      if (s.r3.entries.some((e) => e.status === 'pending' || e.status === 'failed')) {
+      if (s.r3.entries.some((e) => UNFINISHED.includes(e.status))) {
         fail('Some pictures are not ready yet');
       }
       s.r3.order = shuffle(s.r3.entries.filter((e) => e.status === 'ready').map((e) => e.playerId), ctx);

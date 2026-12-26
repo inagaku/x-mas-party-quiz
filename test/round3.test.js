@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, cycleChoice, dispatch, GameError } from '../src/game.js';
+import { createGame, cycleChoice, dispatch, freeCharacters, GameError } from '../src/game.js';
 import { ctx, play } from './helpers.js';
 
 const NAMES = ['Аня', 'Миша', 'Оля', 'Петя'];
@@ -336,4 +336,56 @@ test('a game saved before cycles could be chosen goes on in fours', () => {
   delete s.r3.cycles;
   s.r3.entries.forEach((e, i) => { e.character = i; });
   assert.deepEqual(dealt(run, s), [0, 1, 4, 5, 8, 9]);
+});
+
+const failedOne = () => {
+  const s = drawing();
+  const [a, b] = ids(s);
+  return [play(s, { type: 'pictureFailed', playerId: a, reason: 'image_safety' }), a, b];
+};
+const same = (playerId) => ({ type: 'rewriteSame', playerId });
+const fresh = (playerId) => ({ type: 'rewriteNew', playerId });
+const up = (playerId) => ({ type: 'rewriteTimeUp', playerId });
+
+test('rewrite of the same character draws the new text', () => {
+  let [s, a] = failedOne();
+  assert.equal(entryOf(s, a).reason, 'image_safety');
+  s = play(s, same(a));
+  assert.equal(entryOf(s, a).status, 'rewriting');
+  assert.deepEqual(entryOf(s, a).rewrite, { character: entryOf(s, a).character, text: '', deadline: ctx.now + 20000 });
+  refuses(s, next, /not ready/);
+  s = play(s, describe(a, ' синий '));
+  assert.deepEqual([entryOf(s, a).status, entryOf(s, a).text, entryOf(s, a).reason], ['pending', 'синий', null]);
+  assert.equal(entryOf(s, a).rewrite, undefined);
+});
+
+test('time up: a draft is drawn, blank keeps the failed entry', () => {
+  let [s, a] = failedOne();
+  const before = structuredClone(entryOf(s, a));
+  s = play(s, fresh(a), describe(a, '  ', false), up(a));
+  assert.deepEqual(entryOf(s, a), before);
+  s = play(s, same(a), describe(a, 'синий', false), up(a));
+  assert.equal(entryOf(s, a).status, 'pending');
+});
+
+test('a new character is unused, differs between rewrites and retires the old one', () => {
+  let [s, a, b] = failedOne();
+  const old = entryOf(s, a).character;
+  s = play(s, failed(b), fresh(a), fresh(b));
+  const [x, y] = [a, b].map((p) => entryOf(s, p).rewrite.character);
+  assert.notEqual(x, y);
+  assert.ok(!s.r3.deck.includes(x) && !s.r3.deck.includes(y));
+  s = play(s, describe(a, 'синий'));
+  assert.equal(entryOf(s, a).character, x);
+  assert.equal(s.r3.deck.length, 12);
+  assert.ok(s.r3.deck.includes(x) && !s.r3.deck.includes(old));
+  assert.ok(!freeCharacters(s, ctx).includes(old));
+});
+
+test('rewrite refusals', () => {
+  const [s, a, b] = failedOne();
+  refuses(s, same(b));
+  refuses(s, describe(a, 'x'));
+  refuses(play(s, same(a)), same(a));
+  refuses({ ...s, r3: { ...s.r3, retired: freeCharacters(s, ctx) } }, fresh(a), /No unused characters/);
 });
