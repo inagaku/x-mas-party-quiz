@@ -380,3 +380,35 @@ test('host: taps are ignored for 600 ms after the bar changes', () => {
   guard.see('next:2', 6000);
   assert.equal(guard.ready(6100), false);
 });
+
+const failedEntry = (extra) => host('draw', { entries: [{ ...ENTRIES[1], ...extra }], freeCharacters: 3 });
+
+test('host: why a picture failed, and both rewrite buttons', () => {
+  const out = failedEntry({ reason: 'image_safety' });
+  assert.ok(out.includes('Blocked: unsafe image (image_safety)'));
+  assert.equal(count(out, /data-act="rewriteSame" data-player="b"/g), 1);
+  assert.equal(count(out, /data-act="rewriteNew" data-player="b"/g), 1);
+  assert.ok(!/data-act="rewriteNew"[^>]*disabled/.test(out));
+  assert.ok(failedEntry({ reason: 'weird_<code>' }).includes('<p class="why">weird_&lt;code&gt;</p>'));
+  assert.ok(failedEntry({ reason: 'toString' }).includes('<p class="why">toString</p>'));
+  const old = failedEntry({});
+  assert.ok(old.includes('picture failed') && !old.includes('class="why"'));
+});
+
+test('host: no new character left, and a rewrite in progress', () => {
+  const none = host('draw', { entries: [ENTRIES[1]], freeCharacters: 0 });
+  assert.match(none, /data-act="rewriteNew"[^>]*disabled/);
+  assert.ok(!/data-act="rewriteSame"[^>]*disabled/.test(none));
+  const open = host('draw', { entries: [{ ...ENTRIES[1], status: 'rewriting' }] });
+  assert.ok(open.includes('rewriting…'));
+  for (const type of ['retryPicture', 'skipPicture', 'rewriteSame', 'rewriteNew']) assert.ok(!has(open, type), type);
+});
+
+test('phone: a rewrite shows the writing screen during drawing', () => {
+  const me = { id: 'a', name: 'Аня', score: 0, character: 'Шрек', text: '', submitted: false, empty: false };
+  const view = { ...base, role: 'phone', phase: 'draw', drawing: true, me };
+  const out = phoneHtml(view);
+  assert.ok(out.includes('<textarea') && out.includes('data-countdown') && out.includes('Шрек'));
+  const waiting = phoneHtml({ ...view, me: { ...me, character: null } });
+  assert.ok(!waiting.includes('<textarea') && !waiting.includes('data-countdown'));
+});

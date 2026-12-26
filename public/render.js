@@ -334,7 +334,7 @@ const PHONE = {
   answer: phoneAnswer,
   tieAnswer: phoneAnswer,
   write: writing,
-  draw: (v) => `${header(v)}${v.me.empty ? `${bigTitle('В этот раз без картинки')}<p class="ph-note">Описание осталось пустым</p>` : bigTitle(v.drawing ? 'ИИ рисует…' : 'Картинки готовы!')}${foot('Смотри на большой экран')}`,
+  draw: (v) => (v.me.character ? writing(v) : `${header(v)}${v.me.empty ? `${bigTitle('В этот раз без картинки')}<p class="ph-note">Описание осталось пустым</p>` : bigTitle(v.drawing ? 'ИИ рисует…' : 'Картинки готовы!')}${foot('Смотри на большой экран')}`),
   rate: rating,
   rated,
   break: (v) => `${header(v)}${bigTitle('Антракт!')}${foot('Не закрывай страницу')}`,
@@ -346,7 +346,27 @@ export const phoneHtml = (view) => (view.me ? PHONE[view.phase](view) : newcomer
 // --- Host page: English, with the players' and films' Russian text ---
 
 const ROUND_NAMES = ['Emoji Cipher', 'Characters as Humans', 'Describe It to the AI', 'Funny Descriptions', 'Truth or AI'];
-const STATUS = { pending: 'drawing…', ready: 'picture ready', failed: 'picture failed', skipped: 'skipped, +3', empty: 'no description, 0' };
+const STATUS = { pending: 'drawing…', ready: 'picture ready', failed: 'picture failed', rewriting: 'rewriting…', skipped: 'skipped, +3', empty: 'no description, 0' };
+// What the codes from Gemini and from our server mean. A code missing here is shown as it is.
+const REASONS = new Map(Object.entries({
+  'Blocked: unsafe content': ['safety', 'content_blocked'],
+  'Blocked: prohibited content': ['prohibited_content'],
+  'Blocked: forbidden word': ['blocklist'],
+  'Blocked: personal data': ['spii'],
+  'Blocked: too close to existing work': ['recitation', 'image_recitation'],
+  'Blocked: unsupported language': ['language'],
+  'Blocked: unsafe image': ['image_safety'],
+  'Blocked: prohibited image': ['image_prohibited_content'],
+  'Blocked: image problem': ['image_other'],
+  'Gemini returned no picture': ['no_image', 'no_picture'],
+  'Rate limit or quota': ['quota_exceeded', 'rate_limit_exceeded', 'too_many_requests'],
+  'API key or billing problem': ['authentication', 'permission_denied', 'payment_required'],
+  'GEMINI_API_KEY is missing': ['missing_key'],
+  'Took too long': ['time_limit', 'deadline_exceeded'],
+  'No connection to Gemini': ['network_error'],
+  'Unusable picture file': ['bad_file'],
+}).flatMap(([text, codes]) => codes.map((code) => [code, `${text} (${code})`])));
+const why = (code) => (code ? `<p class="why">${esc(REASONS.get(code) ?? code)}</p>` : '');
 
 // Every host action is a button that carries what the server needs.
 const button = (type, label, { step, player, delta, cls = '', confirm, disabled, aria } = {}) => `<button type="button"${cls ? ` class="${cls}"` : ''} data-act="${type}"${
@@ -374,7 +394,8 @@ function entryList(v) {
     const status = v.phase === 'write' ? (e.submitted ? 'sent' : 'writing…') : STATUS[e.status];
     const failed = v.phase === 'draw' && e.status === 'failed';
     return `<li><p><b>${esc(nameOf(v, e.playerId))}</b> · <span lang="ru">${esc(e.character)}</span> · <em>${status}</em></p><p class="said" lang="ru">${esc(e.text)}</p>${
-      failed ? `<p class="btns">${button('retryPicture', 'Try again', { player: e.playerId })}${button('skipPicture', 'Skip (+3 points)', { player: e.playerId })}</p>` : ''}</li>`;
+      failed ? `${why(e.reason)}<p class="btns">${button('retryPicture', 'Try again', { player: e.playerId })}${button('skipPicture', 'Skip (+3 points)', { player: e.playerId })}${
+      button('rewriteSame', 'Rewrite: same character', { player: e.playerId })}${button('rewriteNew', 'Rewrite: new character', { player: e.playerId, disabled: !v.freeCharacters })}</p>` : ''}</li>`;
   }).join('')}</ul>`;
 }
 

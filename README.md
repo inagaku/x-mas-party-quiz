@@ -75,6 +75,7 @@ The rounds:
 3. **Describe It to the AI,** once per cycle:
    - Each player sees a secret character on their phone and has 20 seconds to describe it, without naming it or the film.
    - The AI draws. When every picture is ready or skipped, tap **Show the pictures**.
+   - If a picture fails, your page says why. You can send its author back to write again (see below) while the other pictures keep drawing.
    - Players guess each picture with the buzzer. The one who described it cannot buzz. A right guess gives 1 point.
    - The others then rate the likeness from 1 to 5, and the author gets the average. If someone does not rate, tap **Close rating**.
    - With one player there is nobody to guess or rate: each picture opens with the character and the description, and the player gets 3 points. Just tap the Next button.
@@ -90,8 +91,8 @@ If players tie for first place, a tie-breaker starts. Only the tied players can 
 | A phone froze or shows «Нет связи с игрой» | Check its Wi-Fi and reload the page. The player keeps their name and score. |
 | A player changes phone or browser | On the host page, under **Scores**, tap **Free seat** next to their name. On the new phone, open the game and tap «Я — *name*». (Before the game starts, Free seat removes the player; they just join again.) |
 | The program stopped, or the laptop restarted | Start it again the same way. The game continues where it was, and open pages reconnect by themselves. A restart during the 20 seconds of writing gives the full time again. |
-| A picture failed | On the host page, tap **Try again**, or **Skip (+3 points)**. |
-| Drawing hangs | Wait up to about 2 minutes. Then **Try again** and **Skip (+3 points)** appear on the host page. |
+| A picture failed | The host page shows the reason. Tap **Try again** (the same text), **Rewrite: same character** or **Rewrite: new character** (the author gets 20 seconds again), or **Skip (+3 points)**. A blocked text will not pass with **Try again**: use a rewrite. |
+| Drawing hangs | Wait up to about 2 minutes. Then the buttons for a failed picture appear on the host page. |
 | A score is wrong | Use **−** and **+** under **Scores**. |
 | A button did not react | Wait a second and tap again. The buttons ignore taps right after they change. |
 | The printed address is wrong, or phones cannot open it | Find the laptop's IP address (System Settings → Wi-Fi → Details) and start with `HOST_IP=192.168.1.23 caffeinate -di npm start`, using your number. Also check the firewall (System Settings → Network → Firewall) and that phones are not on the guest network. |
