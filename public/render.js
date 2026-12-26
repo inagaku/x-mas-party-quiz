@@ -418,7 +418,7 @@ function hostLobby(v) {
 // Answers the game could not match, or matched only through a typo. One tap says what each means.
 function sorting(v) {
   if (!v.form.length) return '<p class="big">Nothing to sort.</p>';
-  return `<p>Tap what each answer means, or 0.</p>${v.form.map(({ question, answers, groups }) => `<h2 lang="ru">${esc(question)}</h2><ul class="entries">${groups.map((g) => {
+  return `<p>Tap what each answer means, or 0. Anything left unsorted counts as 0.</p>${v.form.map(({ question, answers, groups }) => `<h2 lang="ru">${esc(question)}</h2><ul class="entries">${groups.map((g) => {
     const pick = (label, value, pressed) => button('sortAnswer', label, { step: v.step, group: g.index, value, pressed });
     return `<li><p class="said" lang="ru"><b>${esc(g.text)}</b></p><p>${g.by.map((id) => esc(nameOf(v, id))).join(', ')}${
       g.match === 'typo' ? ' · <em>matched as a typo</em>' : g.sorted ? '' : ' · <em>not sorted</em>'}</p><p class="btns" lang="ru">${

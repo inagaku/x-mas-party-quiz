@@ -110,10 +110,10 @@ const sort = (group, value) => ({ type: 'sortAnswer', group, value });
 
 test('the host sorts a leftover, and may change it', () => {
   let s = checking();
-  assert.equal(view(s, 'host').next, 'Show the answers (1 unsorted counts as 0)');
+  assert.equal(view(s, 'host').next, 'Show answers (1 unsorted)');
   s = run(s, sort(0, 2));
   assert.deepEqual([s.feud.groups[0].answer, s.feud.groups[0].sorted], [2, true]);
-  assert.equal(view(s, 'host').next, 'Show the answers');
+  assert.equal(view(s, 'host').next, 'Show answers');
   s = run(s, sort(0, -1));
   assert.deepEqual([s.feud.groups[0].answer, s.feud.groups[0].sorted], [null, true]);
   for (const [group, value] of [[99, 0], [-1, 0], [undefined, 0], [0, 5], [0, -2], [0, 0.5], [0, undefined]]) refuses(s, sort(group, value));
@@ -157,7 +157,7 @@ test('labels of the Next button', () => {
   s = run(s, fill(s, 0, blank));
   for (let i = 0; i < 7; i += 1) { labels.push(view(s, 'host').next); s = run(s, next); }
   assert.deepEqual(labels, [
-    'Start heat 1: 60 seconds', 'Show the answers', 'Question 2 of 5', 'Question 3 of 5', 'Question 4 of 5', 'Question 5 of 5',
+    'Start heat 1: 60 seconds', 'Show answers', 'Question 2 of 5', 'Question 3 of 5', 'Question 4 of 5', 'Question 5 of 5',
     'Places', 'Start heat 2: 60 seconds',
   ]);
 });

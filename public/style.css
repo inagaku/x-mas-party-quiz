@@ -125,7 +125,7 @@ body.screen{height:100vh;height:100dvh;overflow:hidden;display:grid;place-items:
 #sound:focus-visible{outline:.4cqw solid #fff;outline-offset:.4cqw}
 
 /* 100 к 1 */
-.feud{top:11.6cqw;gap:1.1cqw}
+.feud{top:11.8cqw;gap:1.6cqw}
 .asked{padding:.8cqw 2.4cqw 1cqw;font-size:2.7cqw;line-height:1.2;font-weight:900;text-align:center}
 .answers,.places{list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:.9cqw 1.6cqw}
 .answers{align-self:stretch}
@@ -212,7 +212,7 @@ body.phone{--px:3px;min-height:100vh;min-height:100dvh;display:flex;justify-cont
 .phone:has(.ph-form) #scene{opacity:.26}
 .ph-form{width:calc(100% - 5px);text-align:left}
 .ph-form label{display:block;margin:4cqw 0 1.5cqw;font-size:max(16px,5cqw);font-weight:800;line-height:1.25;text-shadow:2px 2px 0 var(--ink)}
-.ph-form input.box{text-align:left;font-size:max(16px,5.4cqw);font-weight:700;padding:2.6cqw 4cqw;scroll-margin:110px}
+.ph-form input.box{text-align:left;font-size:max(16px,5.4cqw);font-weight:700;padding:2.6cqw 4cqw;scroll-margin:110px;outline-offset:0}
 /* no connection: the buzzer must not promise to work */
 .phone:has(.offline:not([hidden])) .bz.on{--face:var(--slate);--shine:#8089bd;--edge:#8089bd}
 .phone:has(.bz):has(.offline:not([hidden])) .ft{visibility:hidden}

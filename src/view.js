@@ -134,7 +134,7 @@ function nextLabel(s, ctx) {
       return nextRound;
     case 'check': {
       const left = s.feud.groups.filter((g) => !g.sorted).length;
-      return `Show the answers${left ? ` (${left} unsorted count${left === 1 ? 's' : ''} as 0)` : ''}`;
+      return `Show answers${left ? ` (${left} unsorted)` : ''}`;
     }
     case 'board':
       return s.feud.board + 1 < heat(s, ctx).length ? `Question ${s.feud.board + 2} of ${heat(s, ctx).length}` : 'Places';
