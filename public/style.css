@@ -124,6 +124,26 @@ body.screen{height:100vh;height:100dvh;overflow:hidden;display:grid;place-items:
 #sound{--px:.2604cqw;position:absolute;right:8cqw;top:33cqw;z-index:2;background:var(--gold);color:var(--ink);border:0;box-shadow:calc(1.6*var(--px)) calc(1.4*var(--px)) 0 var(--ink);font:900 2.4cqw/1.2 Nunito,sans-serif;padding:1cqw 2.4cqw 1.2cqw;cursor:pointer}
 #sound:focus-visible{outline:.4cqw solid #fff;outline-offset:.4cqw}
 
+/* 100 к 1 */
+.feud{top:11.6cqw;gap:1.1cqw}
+.asked{padding:.8cqw 2.4cqw 1cqw;font-size:2.7cqw;line-height:1.2;font-weight:900;text-align:center}
+.answers,.places{list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:.9cqw 1.6cqw}
+.answers{align-self:stretch}
+.answers li,.places li{display:flex;align-items:center;gap:1.4cqw;min-width:0;padding:.4cqw 1.4cqw .6cqw;--off:var(--ink);font-weight:800}
+.answers li{min-height:4.6cqw}
+.answers p,.places p{flex:1;min-width:0;overflow-wrap:anywhere}
+.answers b{display:block;font-size:2.2cqw;line-height:1.15;font-weight:900}
+.answers span{display:block;font-size:1.5cqw;line-height:1.2;color:#a81f38}
+.answers .many span{font-size:1.25cqw}
+.answers em,.places em{font:700 3cqw/1 var(--display)}
+.answers em{color:var(--red)}
+.hit{background:#ffe9c2}
+.places{grid-auto-flow:row}
+.places li{min-height:3.9cqw;font-size:2.2cqw;line-height:1.1}
+.places b,.places span{font-family:var(--display)}
+.places b{width:3cqw;text-align:center;color:var(--red)}
+.places em{width:4.4cqw;text-align:right;color:var(--green)}
+
 /* final: the podium stands behind the row of the others */
 .podium{position:absolute;inset:2.2cqw 3cqw .9cqw;text-align:center;display:flex;flex-direction:column}
 .podium.over{bottom:17.4cqw}
@@ -187,6 +207,12 @@ body.phone{--px:3px;min-height:100vh;min-height:100dvh;display:flex;justify-cont
 .bz.on{--face:#28895f;--shine:#ffe9c2;--edge:var(--snow);font:900 min(17cqw,10dvh)/1 Nunito,sans-serif}
 .bz.on:active,.bz.on:disabled{transform:translateY(9px);filter:brightness(.8)}
 .bz.mine{--face:var(--gold);--side:#c97f1e;--shine:#fff0c4;--edge:var(--snow);color:var(--ink)}
+/* the timer stays in sight while the keyboard is open */
+.phone:has(.ph-form) .ph-bar{position:sticky;top:0;z-index:1;background:var(--ink);padding:2cqw 3cqw}
+.phone:has(.ph-form) #scene{opacity:.26}
+.ph-form{width:calc(100% - 5px);text-align:left}
+.ph-form label{display:block;margin:4cqw 0 1.5cqw;font-size:max(16px,5cqw);font-weight:800;line-height:1.25;text-shadow:2px 2px 0 var(--ink)}
+.ph-form input.box{text-align:left;font-size:max(16px,5.4cqw);font-weight:700;padding:2.6cqw 4cqw;scroll-margin:110px}
 /* no connection: the buzzer must not promise to work */
 .phone:has(.offline:not([hidden])) .bz.on{--face:var(--slate);--shine:#8089bd;--edge:#8089bd}
 .phone:has(.bz):has(.offline:not([hidden])) .ft{visibility:hidden}

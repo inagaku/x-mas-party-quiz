@@ -96,10 +96,15 @@ export async function act(action) {
 
 let drafts = Promise.resolve();
 
-// One at a time, so an older draft never overwrites a newer one. The text is read when the
-// request leaves; the box keeps it even after the page has moved on.
+// One at a time, so an older draft never overwrites a newer one. The action is made when the
+// request leaves, so it carries the newest text.
+export function sendLatest(makeAction) {
+  drafts = drafts.then(() => act(makeAction()));
+  return drafts;
+}
+
+// The box keeps its text even after the page has moved on.
 export function sendText(box, final) {
   const step = Number(box.dataset.step);
-  drafts = drafts.then(() => act({ type: 'describe', step, text: box.value, final }));
-  return drafts;
+  return sendLatest(() => ({ type: 'describe', step, text: box.value, final }));
 }

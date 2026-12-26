@@ -484,3 +484,65 @@ test('phone: no buzzer before the first clip', () => {
   assert.ok(buzzer(waiting).includes('disabled') && waiting.includes('Сейчас включим песню'));
   assert.ok(phone('question', { canBuzz: true }, { ...SONG, task: { clip: 500 } }).includes('Знаю!'));
 });
+
+const FEUD = { kind: 'feud', round: 5, rounds: 7, itemCount: 3 };
+const QUESTIONS = ['Первый <вопрос>?', 'Второй?', 'Третий?', 'Четвёртый?', 'Пятый?'];
+const BOARD = {
+  number: 2, count: 5, question: 'Чем <украшают> ёлку?',
+  answers: [{ text: 'Шары <1>', points: 40, by: ['a', 'b'] }, { text: 'Мишура', points: 20, by: [] }],
+};
+const RESULT = [{ playerId: 'b', total: 120, place: 1, points: 5 }, { playerId: 'a', total: 0, place: 2, points: 0 }];
+const FORM = [{ question: 'Чем <украшают>?', answers: ['Шары <1>', 'Мишура'], groups: [
+  { index: 4, text: '<img src=x>', by: ['a'], match: 'none', answer: null, sorted: false },
+  { index: 5, text: 'мишуро', by: ['b'], match: 'typo', answer: 1, sorted: true },
+  { index: 6, text: 'ничего', by: ['b'], match: 'none', answer: null, sorted: true },
+] }];
+const filling = (me = {}, extra = {}) => phone('fill', { questions: QUESTIONS, texts: ['', '', '', '', ''], submitted: false, ...me }, { ...FEUD, msLeft: 50000, finished: [], ...extra });
+
+test('phone: the form has a label for each answer and does not change while someone types', () => {
+  const out = filling();
+  assert.equal(count(out, /<input[^>]*maxlength="40"/g), 5);
+  for (let i = 0; i < 5; i += 1) assert.ok(out.includes(`for="answer${i}"`) && out.includes(`id="answer${i}"`));
+  assert.ok(out.includes('Первый &lt;вопрос&gt;?') && out.includes('Готово') && out.includes('data-countdown'));
+  assert.equal(filling({ texts: ['а', '', '', '', ''], score: 9 }, { msLeft: 1000, finished: ['b'], players: players.map((p) => ({ ...p, score: 1 })) }), out);
+  assert.ok(filling({ submitted: true }).includes('Отправлено'));
+});
+
+test('phone: after the form', () => {
+  assert.ok(phone('check', {}, FEUD).includes('Ведущий проверяет ответы'));
+  assert.ok(phone('board', {}, { ...FEUD, board: BOARD }).includes('Смотри на большой экран'));
+  assert.ok(phone('places', { id: 'b' }, { ...FEUD, places: RESULT }).includes('+5 очков'));
+  const none = phone('places', { id: 'a' }, { ...FEUD, places: RESULT });
+  assert.ok(none.includes('В этот раз без очков') && !none.includes('+0'));
+});
+
+test('100 к 1 on the TV', () => {
+  const form = html('fill', { ...FEUD, msLeft: 50000, finished: ['a'] });
+  assert.ok(form.includes('100 к 1') && form.includes('Раунд 6. Кон 1 из 3') && form.includes('Готово: 1 из 2') && form.includes('data-countdown'));
+  assert.ok(html('check', FEUD).includes('Ведущий проверяет ответы'));
+  const board = html('board', { ...FEUD, board: BOARD });
+  for (const text of ['Чем &lt;украшают&gt; ёлку?', 'Шары &lt;1&gt;', '>40<', 'Мишура', '>20<', 'Вопрос 2 из 5']) assert.ok(board.includes(text), text);
+  assert.ok(/Шары.*&lt;b&gt;.*Миша/s.test(board));
+  const table = html('places', { ...FEUD, places: RESULT });
+  assert.ok(table.includes('120') && table.includes('+5') && !table.includes('+0'));
+  for (const out of [form, board, table, html('intro', FEUD)]) assert.ok(!out.includes('undefined') && !out.includes('<b>&"'));
+  assert.ok(html('intro', FEUD).includes('3 кона'));
+});
+
+test('host: each leftover has a button for every answer and for 0', () => {
+  const out = host('check', { ...FEUD, form: FORM });
+  const buttons = [...out.matchAll(/<button[^>]*data-act="sortAnswer"[^>]*>([^<]*)</g)];
+  assert.deepEqual(buttons.map((b) => b[1]), ['Шары &lt;1&gt;', 'Мишура', '0', 'Шары &lt;1&gt;', 'Мишура', '0', 'Шары &lt;1&gt;', 'Мишура', '0']);
+  for (const [tag] of buttons) assert.ok(/data-step="1"/.test(tag) && /data-group="[456]"/.test(tag) && /data-value="(-1|0|1)"/.test(tag));
+  assert.deepEqual(buttons.map(([tag]) => tag.includes('aria-pressed="true"')), [false, false, false, false, true, false, false, false, true]);
+  assert.ok(out.includes('typo') && out.includes('&lt;img src=x&gt;') && !out.includes('<img src=x>'));
+  assert.ok(host('check', { ...FEUD, form: [] }).includes('Nothing to sort'));
+  assert.ok(out.includes('Round 6 of 7: «100 к 1», heat 1 of 3'));
+});
+
+test('host: the form, the boards and the places', () => {
+  const form = host('fill', { ...FEUD, msLeft: 50000, finished: ['b'] });
+  assert.ok(form.includes('data-countdown') && form.includes('Sent: Миша'));
+  assert.ok(host('board', { ...FEUD, board: BOARD }).includes('Шары &lt;1&gt;'));
+  assert.ok(host('places', { ...FEUD, places: RESULT }).includes('+5'));
+});

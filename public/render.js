@@ -37,7 +37,7 @@ function row(v, ticks) {
   return `<div class="strip" style="--n:${v.players.length}">${v.players.map((p, i) => {
     let [state, mood, mark] = ['', '', ticks ? '✓' : p.score];
     // The describer cannot rate, so keeps the score instead of looking late.
-    if (v.phase === 'write' || (v.phase === 'rate' && p.id !== v.reveal.authorId)) {
+    if (v.phase === 'write' || v.phase === 'fill' || (v.phase === 'rate' && p.id !== v.reveal.authorId)) {
       [state, mark] = v.finished.includes(p.id) ? ['', '✓'] : [' wait', '…'];
     } else if (v.buzzedBy === p.id) [state, mood] = [' lit', 'up'];
     else if (v.solvedBy === p.id) [state, mood] = [' win', 'up'];
@@ -98,6 +98,11 @@ const INTROS = {
     'Знаешь, что это, — жми «Знаю!» и называй вслух.',
     'Верно — 1 очко. Ошибка — пропускаешь этот вопрос.',
   ] },
+  feud: { title: '100 к 1', volume: '3 кона', rules: [
+    'На телефоне — пять вопросов и 60 секунд. Пиши самый популярный ответ, какой придёт в голову.',
+    'Чем популярнее ответ, тем больше он стоит. Очки за пять ответов складываются.',
+    'Пять лучших в каждом коне получают 5, 4, 3, 2 и 1 очко.',
+  ] },
   truth: { title: 'Правда или ИИ?', volume: '6 вопросов', rules: [
     'На экране — три факта о Новом годе и Рождестве. Два настоящие, один выдумал ИИ.',
     'Знаешь, где выдумка, — жми «Знаю!» и называй её номер.',
@@ -149,6 +154,24 @@ function truthTask(v) {
 const SPEED = { emoji: (v) => emojiTask(v, 'Эмодзи-шифр', counter(v, 'Вопрос')), humans: humansTask, songs: songTask, descriptions: descriptionTask, truth: truthTask };
 const speed = (v) => SPEED[v.kind](v);
 
+const countdown = (v) => {
+  const left = Math.ceil(v.msLeft / 1000);
+  return `<div class="card timer"><b data-countdown>${left}</b><span data-seconds>${seconds(left)}</span></div>`;
+};
+
+// One question of «100 к 1»: the listed answers, best first, and who gave each.
+function boardScreen(v) {
+  const { number, count: total, question, answers } = v.board;
+  return `${top(v, '100 к 1', `${counter(v, 'Кон')}. Вопрос ${number} из ${total}`)}<div class="stack feud"><div class="card asked">${esc(question)}</div><ol class="answers">${
+    answers.map(({ text, points: worth, by }) => `<li class="card${by.length ? ' hit' : ''}${by.length > 5 ? ' many' : ''}"><p><b>${esc(text)}</b>${by.length ? `<span>${esc(names(v, by))}</span>` : ''}</p><em>${worth}</em></li>`).join('')
+  }</ol></div>`;
+}
+
+function placesScreen(v) {
+  return `${top(v, 'Итоги кона', counter(v, 'Кон'))}<ol class="stack places">${v.places.map(({ playerId, total, place, points: earned }) => `<li class="card${
+    earned ? ' hit' : ''}"><b>${place}</b><p>${esc(nameOf(v, playerId))}</p><span>${total}</span><em>${earned ? `+${earned}` : ''}</em></li>`).join('')}</ol>`;
+}
+
 // A long list of names would not fit; the row already shows who plays.
 const tied = (v) => (v.eligible.length > 3 ? `Играют ${v.eligible.length} из ${v.players.length}` : `Играют: ${esc(names(v, v.eligible))}`);
 const tie = (v) => emojiTask(v, 'Решающий вопрос', tied(v));
@@ -189,10 +212,11 @@ const SCREENS = {
   intro,
   question: speed,
   answer: speed,
-  write: (v) => {
-    const left = Math.ceil(v.msLeft / 1000);
-    return `${top(v, 'Опиши персонажа', cycle(v), doneOf(v, v.players.length))}<div class="card timer"><b data-countdown>${left}</b><span data-seconds>${seconds(left)}</span></div>`;
-  },
+  write: (v) => top(v, 'Опиши персонажа', cycle(v), doneOf(v, v.players.length)) + countdown(v),
+  fill: (v) => top(v, '100 к 1', counter(v, 'Кон'), doneOf(v, v.players.length)) + countdown(v),
+  check: (v) => top(v, '100 к 1', counter(v, 'Кон')) + stack('ask', '<div class="card song">Ведущий проверяет ответы</div>'),
+  board: boardScreen,
+  places: placesScreen,
   draw: (v) => `${top(v, 'ИИ рисует…', cycle(v))}<div class="card easel${v.drawing ? ' busy' : ''}">${painting}</div><p class="centre status"><span class="tag">${v.drawing ? 'Снежная мастерская за работой' : 'Картинки готовы!'}</span></p>`,
   guess: (v) => `${top(v, 'Кого описали?', counter(v, 'Картинка'), buzzTag(v))}${stamp(v.task.picture, '')}<p class="card ask-who">Кто узнает<br>персонажа?</p>`,
   rate: (v) => revealed(v, doneOf(v, v.players.length - 1) + verdict(v)),
@@ -259,6 +283,19 @@ function writing(v) {
   return `<p class="ph-score">Твой персонаж</p><h1 class="ph-title" data-status>${esc(character)}</h1><p class="ph-score">Не называй имя и фильм</p><div class="ph-bar"><p class="ph-time"><span class="sr-only">Осталось секунд: </span><b data-countdown></b></p><p class="ph-note">Время выйдет — отправим сами</p><button type="button" class="go" data-done>Готово</button></div><textarea class="box" data-step="${v.step}" maxlength="500" aria-label="Описание персонажа" placeholder="Внешность, одежда, цвета…"></textarea>`;
 }
 
+// As in writing, nothing here changes while someone types; the page itself puts the drafts back.
+function filling(v) {
+  if (v.me.submitted) return `${bigTitle('Отправлено')}${foot('Ждём остальных')}`;
+  return `<div class="ph-bar"><p class="ph-time"><span class="sr-only">Осталось секунд: </span><b data-countdown></b></p><p class="ph-note">Время выйдет — отправим сами</p><button type="button" class="go" data-done>Готово</button></div><div class="ph-form" data-step="${v.step}">${
+    v.me.questions.map((question, i) => `<label for="answer${i}">${esc(question)}</label><input id="answer${i}" class="box" maxlength="40" autocomplete="off" enterkeyhint="${i + 1 < v.me.questions.length ? 'next' : 'done'}">`).join('')}</div>`;
+}
+
+function placed(v) {
+  const { place, total, points: earned } = v.places.find((p) => p.playerId === v.me.id);
+  return `${header(v)}<div class="ph-answer"><p>${PLACES[place - 1] ?? `${place}-е место`}</p><p class="ph-score">За ответы: ${total}</p></div>${
+    bigTitle(earned ? `+${points(earned)}` : 'В этот раз без очков')}${foot('Смотри на большой экран')}`;
+}
+
 function rating(v) {
   const { me } = v;
   if (me.isAuthor) return `${bigTitle('Твою картинку оценивают')}${foot('Остальные ставят оценку')}`;
@@ -284,6 +321,10 @@ const PHONE = {
   tieAnswer: phoneAnswer,
   write: writing,
   draw: (v) => (v.me.character ? writing(v) : `${header(v)}${v.me.empty ? `${bigTitle('В этот раз без картинки')}<p class="ph-note">Описание осталось пустым</p>` : bigTitle(v.drawing ? 'ИИ рисует…' : 'Картинки готовы!')}${foot('Смотри на большой экран')}`),
+  fill: filling,
+  check: (v) => `${header(v)}${bigTitle('Ведущий проверяет ответы')}${foot('Скоро узнаем, что популярнее')}`,
+  board: (v) => `${header(v)}${bigTitle('Смотри на большой экран')}${foot(`Вопрос ${v.board.number} из ${v.board.count}`)}`,
+  places: placed,
   rate: rating,
   rated,
   break: (v) => `${header(v)}${bigTitle('Антракт!')}${foot('Не закрывай страницу')}`,
@@ -296,7 +337,7 @@ export const phoneHtml = (view) => (view.me ? PHONE[view.phase](view) : newcomer
 
 const ROUND_NAMES = {
   emoji: 'Emoji Cipher', humans: 'Characters as Humans', describe: 'Describe It to the AI',
-  songs: 'Guess the Song', descriptions: 'Funny Descriptions', truth: 'Truth or AI',
+  songs: 'Guess the Song', descriptions: 'Funny Descriptions', feud: '«100 к 1»', truth: 'Truth or AI',
 };
 const STATUS = { pending: 'drawing…', ready: 'picture ready', failed: 'picture failed', rewriting: 'rewriting…', skipped: 'skipped, +3', empty: 'no description, 0' };
 // What the codes from Gemini and from our server mean. A code missing here is shown as it is.
@@ -321,10 +362,10 @@ const REASONS = new Map(Object.entries({
 const why = (code) => (code ? `<p class="why">${esc(REASONS.get(code) ?? code)}</p>` : '');
 
 // Every host action is a button that carries what the server needs.
-const button = (type, label, { step, player, delta, value, group, cls = '', confirm, disabled, aria } = {}) => `<button type="button"${cls ? ` class="${cls}"` : ''} data-act="${type}"${
+const button = (type, label, { step, player, delta, value, group, pressed, cls = '', confirm, disabled, aria } = {}) => `<button type="button"${cls ? ` class="${cls}"` : ''} data-act="${type}"${
   step === undefined ? '' : ` data-step="${step}"`}${player ? ` data-player="${esc(player)}"` : ''}${delta ? ` data-delta="${delta}"` : ''}${
   value === undefined ? '' : ` data-value="${value}"`}${group === undefined ? '' : ` data-group="${group}"`}${
-  confirm ? ` data-confirm="${esc(confirm)}"` : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}${disabled ? ' disabled' : ''}>${label}</button>`;
+  pressed === undefined ? '' : ` aria-pressed="${pressed}"`}${confirm ? ` data-confirm="${esc(confirm)}"` : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}${disabled ? ' disabled' : ''}>${label}</button>`;
 
 function hostTask(v) {
   const { task, answer } = v;
@@ -374,11 +415,30 @@ function hostLobby(v) {
     ignoredSongs.length ? `<p class="why">Cannot use: ${ignoredSongs.map(esc).join(', ')}</p>` : ''}<p>Phones open <b>${esc(v.phoneUrl)}</b></p><img class="join-qr" src="/qr.svg" alt="QR code of the phone address">`;
 }
 
+// Answers the game could not match, or matched only through a typo. One tap says what each means.
+function sorting(v) {
+  if (!v.form.length) return '<p class="big">Nothing to sort.</p>';
+  return `<p>Tap what each answer means, or 0.</p>${v.form.map(({ question, answers, groups }) => `<h2 lang="ru">${esc(question)}</h2><ul class="entries">${groups.map((g) => {
+    const pick = (label, value, pressed) => button('sortAnswer', label, { step: v.step, group: g.index, value, pressed });
+    return `<li><p class="said" lang="ru"><b>${esc(g.text)}</b></p><p>${g.by.map((id) => esc(nameOf(v, id))).join(', ')}${
+      g.match === 'typo' ? ' · <em>matched as a typo</em>' : g.sorted ? '' : ' · <em>not sorted</em>'}</p><p class="btns" lang="ru">${
+      answers.map((text, i) => pick(esc(text), i, g.answer === i)).join('')}${pick('0', -1, g.sorted && g.answer === null)}</p></li>`;
+  }).join('')}</ul>`).join('')}`;
+}
+
+const hostBoard = (v) => `<p class="big" lang="ru">${esc(v.board.question)}</p><ol lang="ru">${v.board.answers.map((a) => `<li>${esc(a.text)}: ${a.points}${
+  a.by.length ? ` · ${a.by.map((id) => esc(nameOf(v, id))).join(', ')}` : ''}</li>`).join('')}</ol>`;
+const hostPlaces = (v) => `<ul class="entries">${v.places.map((p) => `<li>${p.place}. ${esc(nameOf(v, p.playerId))}: ${p.total}${p.points ? `, <b>+${p.points}</b>` : ''}</li>`).join('')}</ul>`;
+
 function hostBody(v) {
   if (v.phase === 'lobby') return hostLobby(v);
   if (v.phase === 'intro') return `<p>Players see these rules. Read them out if you like:</p><ol lang="ru">${INTROS[v.kind].rules.map((text) => `<li>${text}</li>`).join('')}</ol>`;
   if (v.phase === 'write') return `<p class="big"><b data-countdown></b> s left</p>${entryList(v)}`;
   if (v.phase === 'draw') return entryList(v);
+  if (v.phase === 'fill') return `<p class="big"><b data-countdown></b> s left</p><p>Sent: ${v.finished.length ? v.finished.map((id) => esc(nameOf(v, id))).join(', ') : 'nobody yet'}</p>`;
+  if (v.phase === 'check') return sorting(v);
+  if (v.phase === 'board') return hostBoard(v);
+  if (v.phase === 'places') return hostPlaces(v);
   if (v.phase === 'break') return '<p class="big">Time for a break.</p>';
   if (v.phase === 'final') return `<p class="big">Winner: ${esc(v.winners.map((id) => nameOf(v, id)).join(', '))}</p>`;
 
@@ -451,7 +511,7 @@ function hostTitle(v) {
   if (v.phase === 'final') return 'Final';
   if (v.phase === 'break') return 'Break';
   if (v.phase === 'tie' || v.phase === 'tieAnswer') return 'Tie-breaker';
-  const number = v.itemCount ? `, ${{ describe: 'picture', songs: 'song' }[v.kind] ?? 'question'} ${v.item + 1} of ${v.itemCount}` : '';
+  const number = v.itemCount ? `, ${{ describe: 'picture', songs: 'song', feud: 'heat' }[v.kind] ?? 'question'} ${v.item + 1} of ${v.itemCount}` : '';
   return `Round ${v.round + 1} of ${v.rounds}: ${ROUND_NAMES[v.kind]}${v.cycle === null ? '' : `, cycle ${v.cycle + 1} of ${v.cycles}`}${number}`;
 }
 

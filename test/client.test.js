@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, connect, sendText } from '../public/client.js';
+import { act, connect, sendLatest, sendText } from '../public/client.js';
 
 test('client reconnects after 25 silent seconds and on offline and online', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
@@ -76,4 +76,27 @@ test('a request that hangs counts as a lost connection', async (t) => {
     ? Promise.reject(signal.reason)
     : Promise.resolve({ ok: true, json: async () => ({}) })));
   assert.deepEqual(await act({ type: 'buzz' }), { ok: false, message: 'Нет связи с игрой' });
+});
+
+test('any draft waits for the one before it and is read when it leaves', async (t) => {
+  const sent = [];
+  const releases = [];
+  t.mock.method(globalThis, 'fetch', (_url, options) => {
+    sent.push(JSON.parse(options.body).texts[0]);
+    return new Promise((resolve) => { releases.push(() => resolve({ ok: true, json: async () => ({}) })); });
+  });
+  const tickOver = () => new Promise((resolve) => setImmediate(resolve));
+  let typed = 'а';
+  const make = () => ({ type: 'fill', texts: [typed] });
+  sendLatest(make);
+  await tickOver();
+  const last = sendLatest(make);
+  typed = 'аб';
+  await tickOver();
+  assert.deepEqual(sent, ['а']);
+  releases[0]();
+  await tickOver();
+  releases[1]();
+  assert.equal((await last).ok, true);
+  assert.deepEqual(sent, ['а', 'аб']);
 });

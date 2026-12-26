@@ -16,7 +16,7 @@
 </main>
 <p id="status" class="sr-only" aria-live="polite"></p>
 <script type="module">
-import { act, connect, paint, reconnect, sendText } from '/public/client.js';
+import { act, connect, paint, reconnect, sendLatest, sendText } from '/public/client.js';
 import { phoneHtml } from '/public/render.js';
 import { startScene } from '/public/scene.js';
 
@@ -28,8 +28,13 @@ let draftTimer;
 let endTimer;
 let deadline = 0;
 
-// Sends the text box, if it is still on the page. A refused draft is not worth a message.
+// Sends the text box or the form, if it is still on the page. A refused draft is not worth a message.
 const describe = (final) => {
+  const form = page.querySelector('.ph-form');
+  if (form) {
+    const fields = [...form.querySelectorAll('input')];
+    return sendLatest(() => ({ type: 'fill', step: Number(form.dataset.step), texts: fields.map((f) => f.value), final }));
+  }
   const box = page.querySelector('textarea');
   return box && sendText(box, final);
 };
@@ -44,10 +49,11 @@ connect('phone', (view) => {
     status.textContent = page.querySelector('[data-status]')?.innerText ?? '';
     const box = page.querySelector('textarea');
     if (box) box.value = view.me.text ?? '';
+    page.querySelectorAll('.ph-form input').forEach((field, i) => { field.value = view.me.texts[i]; });
     if (view.me && (view.solvedBy === view.me.id || view.me.place === 1)) scene.cheer();
   }
   clearTimeout(endTimer);
-  // msLeft is set while this phone has something to write: the writing phase or a rewrite.
+  // msLeft is set while this phone has something to write: the writing phase, a rewrite or a form.
   if (view.msLeft !== null && view.me && !view.me.submitted) {
     deadline = performance.now() + view.msLeft;
     // Early: at msLeft the server has already closed writing.
@@ -112,7 +118,8 @@ page.addEventListener('click', (event) => {
     const value = Number(page.querySelector('[aria-pressed="true"]').dataset.value);
     send(button, () => act({ type: 'rate', step: Number(rate), value }));
   } else if ('done' in button.dataset) {
-    if (!page.querySelector('textarea').value.trim()) { complain('Напишите описание', button); return; }
+    // A form may have blanks; a description may not.
+    if (page.querySelector('textarea')?.value.trim() === '') { complain('Напишите описание', button); return; }
     clearTimeout(draftTimer);
     send(button, () => describe(true));
   }
@@ -127,10 +134,18 @@ page.addEventListener('submit', (event) => {
 page.addEventListener('input', (event) => {
   msg.textContent = '';
   event.target.removeAttribute('aria-invalid');
-  if (!event.target.matches('textarea')) return;
+  if (!event.target.matches('textarea, .ph-form input')) return;
   clearTimeout(draftTimer);
   // In the last second there is no time to wait: the laptop's clock may be slightly ahead.
   draftTimer = setTimeout(() => describe(false), deadline - performance.now() < 1000 ? 0 : 300);
+});
+
+// Enter goes to the next answer.
+page.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || !event.target.matches('.ph-form input')) return;
+  const next = page.querySelector(`#${event.target.id} ~ input`);
+  if (next) next.focus();
+  else event.target.blur();
 });
 
 // The part of the page above the keyboard; scale undoes a pinch zoom.
