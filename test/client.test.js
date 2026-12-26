@@ -23,7 +23,9 @@ test('client reconnects after 25 silent seconds and on offline and online', (t) 
   };
   const wait = (s) => { for (let i = 0; i < s; i += 1) t.mock.timers.tick(1000); };
 
-  connect('screen', () => {});
+  const fresh = [];
+  globalThis.performance ??= { now: () => 0 };
+  connect('screen', (_view, first) => fresh.push(first));
   streams[0].onopen();
   wait(20);
   streams[0].listeners.ping();
@@ -44,6 +46,14 @@ test('client reconnects after 25 silent seconds and on offline and online', (t) 
   assert.equal(streams.length, 4);
   streams[3].onopen();
   assert.equal(banner.hidden, true);
+
+  // Only the first view of each connection is marked, also when the browser reconnects by itself.
+  const push = () => streams[3].onmessage({ data: '{"msLeft":null}' });
+  push();
+  push();
+  streams[3].onopen();
+  push();
+  assert.deepEqual(fresh, [true, false, true]);
 });
 
 test('a queued draft carries the text as it is when it is sent', async (t) => {

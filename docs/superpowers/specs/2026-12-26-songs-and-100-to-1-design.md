@@ -99,7 +99,7 @@ The host starts the first heat from the rules screen, and later ones from the pl
 ### Matching
 
 - Capitals, е/ё, punctuation and extra spaces are ignored.
-- Small typos are allowed: one wrong, missing or extra letter in answers of 5 letters or more, two in answers of 10 or more **(my call)**. If a typo could mean two listed answers, it goes to the host.
+- Small typos are allowed: one wrong, missing or extra letter in words of 5 letters or more, two in words of 10 or more, and the number of words must match **(my call)**. If a typo could mean two listed answers, it goes to the host.
 - Answers matched only through a typo also appear on the host page, already sorted, so a wrong match can be changed **(my call)**.
 
 ### Points

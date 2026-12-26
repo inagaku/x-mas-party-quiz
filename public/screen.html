@@ -20,7 +20,7 @@ const silent = document.getElementById('silent');
 const sound = startSound({ button: document.getElementById('sound'), onError: (failed) => { silent.hidden = !failed; } });
 let shown;
 const view = document.getElementById('view');
-connect('screen', (data) => {
+connect('screen', (data, first) => {
   // Entrances play once per screen, not again when someone buzzes.
   const key = `${data.phase}:${data.step}:${data.ambient}`;
   const fresh = shown !== key;
@@ -28,7 +28,7 @@ connect('screen', (data) => {
   view.classList.toggle('fresh', fresh);
   paint(view, screenHtml(data));
   if (fresh && data.solvedBy) scene.cheer();
-  sound.see(data);
+  sound.see(data, first);
   scene.setParty(data.phase === 'final');
 });
 </script>

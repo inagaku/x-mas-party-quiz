@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { keyOf } from '../src/feud.js';
+import { keyOf, matchAnswer } from '../src/feud.js';
 
 const tasks = JSON.parse(readFileSync(new URL('../content/tasks.json', import.meta.url), 'utf8'));
 const graphemes = (s) => [...new Intl.Segmenter('ru').segment(s)].map((g) => g.segment);
@@ -68,4 +68,9 @@ test('100 к 1: three forms of five questions, with answers from the best down',
     const wordings = answers.flatMap((a) => [a.text, ...(a.also ?? [])].map(keyOf));
     assert.deepEqual(wordings.filter((w, i) => wordings.indexOf(w) !== i), [], question);
   }
+});
+
+test('100 к 1: eating less is about losing weight', () => {
+  const { answers } = tasks.feud.flat().find((q) => q.question.startsWith('Что люди обещают'));
+  assert.equal(answers[matchAnswer('меньше есть', answers).answer]?.text, 'Похудеть');
 });

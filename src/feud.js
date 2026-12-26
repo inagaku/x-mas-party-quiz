@@ -17,11 +17,16 @@ function distance(a, b) {
   return row[b.length];
 }
 
-// How many wrong letters a listed wording forgives. A number is either right or wrong.
-function forgives(wording) {
-  const letters = wording.replaceAll(' ', '').length;
-  if (/\p{N}/u.test(wording) || letters < 5) return 0;
-  return letters < 10 ? 1 : 2;
+// How many wrong letters a word forgives. A number is either right or wrong.
+function forgives(word) {
+  if (/\p{N}/u.test(word) || word.length < 5) return 0;
+  return word.length < 10 ? 1 : 2;
+}
+
+// Word by word: over a whole phrase, two wrong letters could turn «пить» into «есть».
+function isTypo(text, wording) {
+  const [typed, listed] = [text.split(' '), wording.split(' ')];
+  return typed.length === listed.length && listed.every((word, i) => distance(typed[i], word) <= forgives(word));
 }
 
 export function matchAnswer(text, answers) {
@@ -29,7 +34,7 @@ export function matchAnswer(text, answers) {
   const wordings = answers.map((a) => [a.text, ...(a.also ?? [])].map(normalise));
   const exact = wordings.findIndex((list) => list.includes(key));
   if (exact >= 0) return { answer: exact, match: 'exact' };
-  const near = wordings.flatMap((list, i) => (list.some((w) => forgives(w) && distance(key, w) <= forgives(w)) ? [i] : []));
+  const near = wordings.flatMap((list, i) => (list.some((w) => isTypo(key, w)) ? [i] : []));
   return near.length === 1 ? { answer: near[0], match: 'typo' } : { answer: null, match: 'none' };
 }
 

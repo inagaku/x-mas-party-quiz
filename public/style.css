@@ -135,6 +135,13 @@ body.screen{height:100vh;height:100dvh;overflow:hidden;display:grid;place-items:
 .answers b{display:block;font-size:2.2cqw;line-height:1.15;font-weight:900}
 .answers span{display:block;font-size:1.5cqw;line-height:1.2;color:#a81f38}
 .answers .many span{font-size:1.25cqw}
+/* the board must end above the snowmen's hats, also when the snowmen have grown */
+.answers:has(li:nth-child(7)) li:not(.many) span{font-size:1.35cqw}
+.strip:has(~.feud) .snowman{--px:.165cqw}
+.feud:has(li:nth-child(7)){top:11.2cqw;gap:1.1cqw}
+.feud:has(li:nth-child(7)) .answers{row-gap:.7cqw}
+.feud:has(li:nth-child(7)) .answers li{min-height:4.2cqw;padding-block:.2cqw .4cqw}
+.feud:has(li:nth-child(7)) .answers b{font-size:2cqw}
 .answers em,.places em{font:700 3cqw/1 var(--display)}
 .answers em{color:var(--red)}
 .hit{background:#ffe9c2}

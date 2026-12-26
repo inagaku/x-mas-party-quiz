@@ -13,6 +13,7 @@ let retry;
 let lost;
 let heard;
 let deadline = null;
+let first = true; // the next view is the first of its connection
 let banner;
 
 const found = () => {
@@ -32,13 +33,14 @@ export function reconnect() {
   missing();
   heard = Date.now();
   source = new EventSource(`/events?role=${role}`);
-  source.onopen = found;
+  source.onopen = () => { first = true; found(); };
   source.addEventListener('ping', found);
   source.onmessage = (event) => {
     found();
     const view = JSON.parse(event.data);
     deadline = view.msLeft === null ? null : performance.now() + view.msLeft;
-    onView(view);
+    onView(view, first);
+    first = false;
     tick();
   };
   source.onerror = () => {

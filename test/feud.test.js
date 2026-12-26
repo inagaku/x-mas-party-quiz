@@ -29,6 +29,13 @@ test('a typo that fits two answers, or a number, goes to the host', () => {
   assert.deepEqual(matchAnswer('билет', [{ text: 'валет', points: 9 }, { text: 'билет', points: 5 }]), { answer: 1, match: 'exact' });
 });
 
+test('a typo never swaps a whole short word', () => {
+  const list = [{ text: 'Не пить', points: 6, also: ['меньше пить', 'бросить пить'] }, { text: 'Мне нравится', points: 5 }];
+  for (const text of ['меньше есть', 'меньше спать', 'бросить есть', 'не нравится']) assert.equal(matchAnswer(text, list).match, 'none', text);
+  assert.deepEqual(matchAnswer('меньши пить', list), { answer: 0, match: 'typo' });
+  assert.deepEqual(matchAnswer('мне нравитса', list), { answer: 1, match: 'typo' });
+});
+
 test('places: ties share, the next place is skipped, zero earns nothing', () => {
   const result = heatPlaces([['a', 50], ['b', 90], ['c', 90], ['d', 20], ['e', 10], ['f', 5], ['g', 0]].map(([playerId, total]) => ({ playerId, total })));
   assert.deepEqual(result.map((r) => [r.playerId, r.place, r.points]), [
