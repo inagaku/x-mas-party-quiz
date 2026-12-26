@@ -1,16 +1,19 @@
 // What each role may see. Every view is built from a list of fields, never by copying state.
 import {
-  ANSWER_MS, BUZZING, CLIPS, CYCLES, cycleChoice, freeCharacters, itemsIn, roundName, UNFINISHED, waitsForClip, winners,
+  ANSWER_MS, BUZZING, CLIPS, CYCLES, cycleChoice, FILL_MS, freeCharacters, itemsIn, roundName, UNFINISHED, waitsForClip, winners,
 } from './game.js';
+import { groupOf } from './feud.js';
 import { songOf } from './songs.js';
 
 const ROUND_NAMES = {
   emoji: 'Emoji Cipher', humans: 'Characters as Humans', describe: 'Describe It to the AI',
-  songs: 'Guess the Song', descriptions: 'Funny Descriptions', truth: 'Truth or AI',
+  songs: 'Guess the Song', descriptions: 'Funny Descriptions', feud: '«100 к 1»', truth: 'Truth or AI',
 };
 const PICTURE_PHASES = ['guess', 'rate', 'rated'];
 const REVEALED = ['answer', 'tieAnswer', 'rate', 'rated'];
 const OUT_PHASES = [...BUZZING, ...REVEALED];
+
+const FORM_PHASES = ['fill', 'check', 'board', 'places'];
 
 const inCycle = (phase) => phase === 'write' || phase === 'draw' || PICTURE_PHASES.includes(phase);
 const currentEntry = (s) => s.r3.entries.find((e) => e.playerId === s.r3.current);
@@ -47,7 +50,7 @@ function currentTask(s, ctx) {
 }
 
 function itemCount(s, ctx) {
-  if (s.phase === 'question' || s.phase === 'answer') return itemsIn(s, ctx);
+  if (s.phase === 'question' || s.phase === 'answer' || FORM_PHASES.includes(s.phase)) return itemsIn(s, ctx);
   return PICTURE_PHASES.includes(s.phase) ? s.r3.order.length : null;
 }
 
@@ -70,6 +73,7 @@ function songCount(s, ctx) {
 
 function finished(s) {
   if (s.phase === 'write') return s.r3.entries.filter((e) => e.submitted).map((e) => e.playerId);
+  if (s.phase === 'fill') return s.feud.entries.filter((e) => e.submitted).map((e) => e.playerId);
   return s.phase === 'rate' ? Object.keys(currentEntry(s).ratings) : null;
 }
 
@@ -79,12 +83,41 @@ function reveal(s, ctx) {
   return { name: characterName(entry, ctx), text: entry.text, authorId: entry.playerId, points: entry.points };
 }
 
+const heat = (s, ctx) => ctx.tasks.feud[s.item];
+const whoWrote = (s, question, wanted) => s.feud.entries
+  .filter((e) => wanted(groupOf(s.feud.groups, question, e.texts[question]))).map((e) => e.playerId);
+
+// One question of «100 к 1» with its listed answers and who gave them. Other wordings stay out.
+function board(s, ctx) {
+  if (s.phase !== 'board') return null;
+  const number = s.feud.board;
+  const { question, answers } = heat(s, ctx)[number];
+  return {
+    number: number + 1, count: heat(s, ctx).length, question,
+    answers: answers.map(({ text, points }, i) => ({ text, points, by: whoWrote(s, number, (group) => group?.answer === i) })),
+  };
+}
+
+// For the host: what the game could not match, or matched only through a typo.
+function form(s, ctx) {
+  if (s.phase !== 'check') return null;
+  const open = s.feud.groups.map((group, index) => ({ ...group, index })).filter((group) => group.match !== 'exact');
+  return heat(s, ctx).map(({ question, answers }, q) => ({
+    question, answers: answers.map((a) => a.text),
+    groups: open.filter((group) => group.question === q).map(({ index, text, match, answer, sorted }) => ({
+      index, text, by: whoWrote(s, q, (group) => group === s.feud.groups[index]), match, answer, sorted,
+    })),
+  })).filter(({ groups }) => groups.length);
+}
+
 // Label for the Next button, or null when the rules would refuse it.
 function nextLabel(s, ctx) {
   const afterCycle = () => (s.r3.cycle + 1 < (s.r3.cycles ?? CYCLES) ? `Start cycle ${s.r3.cycle + 2}: writing` : 'Break');
   const nextRound = `Round ${s.round + 2}: ${ROUND_NAMES[s.rounds?.[s.round + 1]]}`;
+  const startHeat = (n) => `Start heat ${n}: ${(ctx.fillMs ?? FILL_MS) / 1000} seconds`;
   switch (s.phase) {
     case 'intro':
+      if (roundName(s) === 'feud') return startHeat(1);
       return roundName(s) === 'describe' ? 'Start writing' : 'First question';
     case 'answer': {
       const count = itemCount(s, ctx);
@@ -99,6 +132,14 @@ function nextLabel(s, ctx) {
       return s.item + 1 < s.r3.order.length ? 'Next picture' : afterCycle();
     case 'break':
       return nextRound;
+    case 'check': {
+      const left = s.feud.groups.filter((g) => !g.sorted).length;
+      return `Show the answers${left ? ` (${left} unsorted count${left === 1 ? 's' : ''} as 0)` : ''}`;
+    }
+    case 'board':
+      return s.feud.board + 1 < heat(s, ctx).length ? `Question ${s.feud.board + 2} of ${heat(s, ctx).length}` : 'Places';
+    case 'places':
+      return s.item + 1 < itemsIn(s, ctx) ? startHeat(s.item + 2) : nextRound;
     case 'tieAnswer':
       return 'Final';
     default:
@@ -123,6 +164,7 @@ function writingEntry(s, id) {
 function me(s, player, ctx) {
   const { id, name, score } = player;
   const writing = writingEntry(s, id);
+  const filling = s.phase === 'fill' ? s.feud.entries.find((e) => e.playerId === id) : null;
   return {
     id, name, score,
     canBuzz: BUZZING.includes(s.phase) && s.q.eligible.includes(id) && !s.q.out.includes(id) && !s.q.buzzedBy && !waitsForClip(s),
@@ -130,7 +172,9 @@ function me(s, player, ctx) {
     isAuthor: PICTURE_PHASES.includes(s.phase) && s.r3.current === id,
     character: writing ? characterName(writing.rewrite ?? writing, ctx) : null,
     text: writing ? (writing.rewrite ?? writing).text : null,
-    submitted: writing ? !writing.rewrite && writing.submitted : null,
+    submitted: writing ? !writing.rewrite && writing.submitted : filling?.submitted ?? null,
+    questions: filling ? heat(s, ctx).map((q) => q.question) : null,
+    texts: filling ? [...filling.texts] : null,
     empty: s.phase === 'draw' && s.r3.entries.some((e) => e.playerId === id && e.status === 'empty'),
     rated: s.phase === 'rate' ? Object.hasOwn(currentEntry(s).ratings, id) : null,
     place: s.phase === 'final' ? place(s, player) : null,
@@ -141,6 +185,7 @@ export function viewFor(s, who, ctx) {
   const isHost = who.role === 'host';
   const { task = null, answer = null, hint = null } = currentTask(s, ctx);
   const hintShown = hint !== null && s.q.hintShown;
+  const deadline = { write: s.r3, fill: s.feud }[s.phase]?.deadline ?? null;
   const view = {
     role: who.role,
     phase: s.phase,
@@ -153,7 +198,7 @@ export function viewFor(s, who, ctx) {
     itemCount: itemCount(s, ctx),
     cycle: inCycle(s.phase) ? s.r3.cycle : null,
     cycles: s.r3 ? s.r3.cycles ?? CYCLES : null,
-    msLeft: s.phase === 'write' ? Math.max(0, s.r3.deadline - ctx.now) : null,
+    msLeft: deadline === null ? null : Math.max(0, deadline - ctx.now),
     players: s.players.map(({ id, name, score }) => ({ id, name, score })),
     buzzedBy: s.q.buzzedBy,
     eligible: s.phase === 'tie' || s.phase === 'tieAnswer' ? [...s.q.eligible] : null,
@@ -163,6 +208,8 @@ export function viewFor(s, who, ctx) {
     finished: finished(s),
     drawing: s.phase === 'draw' ? s.r3.entries.some((e) => UNFINISHED.includes(e.status)) : null,
     reveal: reveal(s, ctx),
+    board: board(s, ctx),
+    places: s.phase === 'places' ? s.feud.places.map((p) => ({ ...p })) : null,
     songs: songCount(s, ctx),
     song: who.role === 'screen' ? song(s) : null,
     task,
@@ -180,6 +227,7 @@ export function viewFor(s, who, ctx) {
           status: e.status, points: e.points, submitted: e.submitted, reason: e.reason ?? null,
         }))
         : null,
+      form: form(s, ctx),
       freeCharacters: s.phase === 'draw' ? freeCharacters(s, ctx).length : null,
       clipLevel: s.songs?.level ?? null,
       elapsedMs: BUZZING.includes(s.phase) ? ctx.now - s.q.openedAt : null,

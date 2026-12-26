@@ -644,3 +644,64 @@ test('a song removed during the game costs nothing but its sound', async () => {
   await host(again, 'next');
   assert.equal((await view(again, 'screen')).kind, 'descriptions');
 });
+
+const feud = Array.from({ length: 3 }, (_, h) => Array.from({ length: 5 }, (_, q) => ({
+  question: `Вопрос ${h}-${q}`, answers: [{ text: `Первый ${q}`, points: 40 }, { text: `Второй ${q}`, points: 20 }],
+})));
+
+// Two players at the first form.
+async function toForm(options) {
+  const app = await start({ tasks: { ...tasks, feud }, ...options });
+  const phones = await toWriting(app);
+  for (let i = 0; i < 60; i += 1) {
+    const { phase, step } = await view(app, 'screen');
+    if (phase === 'fill') return { app, phones };
+    if (phase === 'question') await host(app, 'reveal');
+    else if (phase === 'write') {
+      for (const cookie of phones) await act(app, 'phone', { type: 'describe', step, text: '', final: true }, { cookie });
+    } else await host(app, 'next');
+  }
+  throw new Error('no form');
+}
+const texts = ['Первый 0', 'загадка', '', '', ''];
+const fill = async (app, cookie, final) => {
+  const { step } = await view(app, 'screen');
+  return act(app, 'phone', { type: 'fill', step, texts, final }, { cookie });
+};
+
+test('the form closes by itself, with the drafts kept', async () => {
+  const { app, phones } = await toForm({ fillMs: 400 });
+  const screen = await events(app, 'screen');
+  assert.equal((await fill(app, phones[0], false)).status, 200);
+  assert.equal((await screen.next((v) => v.phase === 'check')).phase, 'check');
+  screen.close();
+  assert.equal((await view(app, 'host', hostCookie)).form[0].groups[0].text, 'загадка');
+});
+
+test('a restart keeps the form, gives the full time again, and keeps the sorting', async () => {
+  const { app, phones } = await toForm({});
+  await fill(app, phones[0], true);
+  await fill(app, phones[1], false);
+  await stop(app);
+  const file = path.join(app.dataDir, 'game.json');
+  const saved = JSON.parse(await readFile(file, 'utf8'));
+  saved.feud.deadline = 0;
+  await writeFile(file, JSON.stringify(saved));
+  const again = await start({ tasks: { ...tasks, feud }, dataDir: app.dataDir });
+  const [first, second] = [await view(again, 'phone', phones[0]), await view(again, 'phone', phones[1])];
+  assert.deepEqual([first.me.submitted, second.me.submitted, second.me.texts], [true, false, texts]);
+  assert.ok(second.msLeft > 50000, String(second.msLeft));
+  await fill(again, phones[1], true);
+  const { form } = await view(again, 'host', hostCookie);
+  await host(again, 'sortAnswer', { group: form[0].groups[0].index, value: 1 });
+  await stop(again);
+  const third = await start({ tasks: { ...tasks, feud }, dataDir: app.dataDir });
+  assert.equal((await view(third, 'host', hostCookie)).form[0].groups[0].answer, 1);
+});
+
+test('phones fill in, the host sorts, and not the other way round', async () => {
+  const { app, phones } = await toForm({});
+  const { step } = await view(app, 'screen');
+  assert.equal((await act(app, 'phone', { type: 'sortAnswer', step, group: 0, value: 0 }, { cookie: phones[0] })).status, 403);
+  assert.equal((await act(app, 'host', { type: 'fill', step, texts, final: true }, { cookie: hostCookie })).status, 403);
+});

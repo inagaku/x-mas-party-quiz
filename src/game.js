@@ -1,4 +1,5 @@
-// All game rules. Pure: time, randomness and tasks come in through ctx.
+// All game rules. Pure: time, randomness, tasks and songs come in through ctx.
+import { groupAnswers, heatPlaces, heatTotals } from './feud.js';
 
 export class GameError extends Error {
   name = 'GameError';
@@ -9,26 +10,28 @@ const fail = (message) => {
 };
 
 // The order of the evening. Most names are also the round's list in the tasks.
-export const ROUNDS = ['emoji', 'humans', 'describe', 'songs', 'descriptions', 'truth'];
+export const ROUNDS = ['emoji', 'humans', 'describe', 'songs', 'descriptions', 'feud', 'truth'];
 const HINT_ROUNDS = ['emoji', 'humans', 'descriptions'];
 export const CYCLES = 3; // the most; also what a save without its own number was dealt for
 export const MAX_PLAYERS = 12;
 export const WRITE_MS = 20000;
 export const CLIPS = [500, 1000, 2000, 4000, 8000, 15000];
 export const ANSWER_MS = 30000; // how much of a song plays once it is solved
+export const FILL_MS = 60000;
+const ANSWER_LIMIT = 40;
 const TEXT_LIMIT = 500;
 const FALLBACK_POINTS = 3; // skipped picture, or nobody rated
 // An entry in one of these states still holds the pictures back.
 export const UNFINISHED = ['pending', 'failed', 'rewriting'];
 const STEPPED = [
   'buzz', 'correct', 'wrong', 'hint', 'play', 'reveal', 'next',
-  'describe', 'rate', 'closeRating', 'timeUp', 'rewriteTimeUp', 'pictureReady', 'pictureFailed',
+  'describe', 'fill', 'sortAnswer', 'rate', 'closeRating', 'timeUp', 'rewriteTimeUp', 'pictureReady', 'pictureFailed',
 ];
 
 // The host page is English; these refusals can reach both the host and players.
 const HOST_ACTIONS = [
   'showLobby', 'start', 'setCycles', 'correct', 'wrong', 'hint', 'play', 'reveal', 'next', 'closeRating',
-  'retryPicture', 'skipPicture', 'rewriteSame', 'rewriteNew', 'adjust', 'freeSeat', 'newGame',
+  'retryPicture', 'skipPicture', 'rewriteSame', 'rewriteNew', 'sortAnswer', 'adjust', 'freeSeat', 'newGame',
 ];
 const FOR_HOST = {
   'Этот вопрос уже закрыт': 'This question is already closed',
@@ -51,6 +54,7 @@ export function createGame(ctx) {
     q: freshQuestion(0, []),
     r3: null,
     songs: null,
+    feud: null,
     cycles: null, // the host's choice; null follows the suggestion
     pics: Object.fromEntries(ctx.tasks.humans.map(({ file }) => [randomId(ctx), file])),
     tieWinner: null,
@@ -206,6 +210,27 @@ function endCycle(s, ctx) {
   }
 }
 
+// One heat of «100 к 1»: s.item is its number.
+function startFill(s, ctx) {
+  s.feud = {
+    deadline: ctx.now + (ctx.fillMs ?? FILL_MS),
+    entries: s.players.map((p) => ({ playerId: p.id, texts: ctx.tasks.feud[s.item].map(() => ''), submitted: false })),
+    groups: [], board: 0, places: null,
+  };
+  enter(s, 'fill');
+}
+
+function endFill(s, ctx) {
+  s.feud.groups = groupAnswers(s.feud.entries, ctx.tasks.feud[s.item]);
+  enter(s, 'check');
+}
+
+function openPlaces(s, ctx) {
+  s.feud.places = heatPlaces(heatTotals(s.feud.entries, s.feud.groups, ctx.tasks.feud[s.item]));
+  for (const { playerId, points } of s.feud.places) findPlayer(s, playerId).score += points;
+  enter(s, 'places');
+}
+
 function award(s, entry, points) {
   entry.points = points;
   findPlayer(s, entry.playerId).score += points;
@@ -295,7 +320,7 @@ const ACTIONS = {
     const songs = ctx.songs ?? [];
     const files = Object.fromEntries(songs.map((file) => [randomId(ctx), file]));
     s.songs = songs.length ? { order: shuffle(Object.keys(files), ctx), files, level: null, plays: 0 } : null;
-    s.rounds = ROUNDS.filter((name) => name !== 'songs' || s.songs);
+    s.rounds = ROUNDS.filter((name) => (name !== 'songs' || s.songs) && (name !== 'feud' || ctx.tasks.feud?.length));
     enter(s, 'intro');
   },
 
@@ -359,9 +384,30 @@ const ACTIONS = {
     if (s.r3.entries.every((e) => e.submitted)) endWriting(s);
   },
 
-  timeUp(s) {
-    expectPhase(s, 'write');
-    endWriting(s);
+  timeUp(s, _action, ctx) {
+    expectPhase(s, 'write', 'fill');
+    if (s.phase === 'fill') endFill(s, ctx);
+    else endWriting(s);
+  },
+
+  fill(s, { playerId, texts, final }, ctx) {
+    expectPhase(s, 'fill');
+    const entry = s.feud.entries.find((e) => e.playerId === playerId) ?? fail('Игрок не найден');
+    if (entry.submitted) fail('Ответы уже отправлены');
+    if (!Array.isArray(texts) || texts.length !== entry.texts.length || texts.some((t) => typeof t !== 'string')) fail('Напиши ответы');
+    entry.texts = texts.map((text) => [...text].slice(0, ANSWER_LIMIT).join(''));
+    entry.submitted = final === true;
+    if (s.feud.entries.every((e) => e.submitted)) endFill(s, ctx);
+  },
+
+  // value is a listed answer, or -1 for none of them.
+  sortAnswer(s, { group, value }, ctx) {
+    expectPhase(s, 'check');
+    const found = Number.isInteger(group) && s.feud.groups[group];
+    if (!found) fail('There is no such answer');
+    const { answers } = ctx.tasks.feud[s.item][found.question];
+    if (!Number.isInteger(value) || value < -1 || value >= answers.length) fail('There is no such answer');
+    Object.assign(found, { answer: value < 0 ? null : value, sorted: true });
   },
 
   pictureReady(s, { playerId, picture }) {
@@ -415,8 +461,21 @@ const ACTIONS = {
   },
 
   next(s, _action, ctx) {
-    expectPhase(s, 'intro', 'answer', 'draw', 'rated', 'break', 'tieAnswer');
-    if (s.phase === 'intro') return roundName(s) === 'describe' ? startWriting(s, ctx) : openQuestion(s, ctx);
+    expectPhase(s, 'intro', 'answer', 'draw', 'rated', 'break', 'check', 'board', 'places', 'tieAnswer');
+    if (s.phase === 'intro') {
+      if (roundName(s) === 'describe') return startWriting(s, ctx);
+      return roundName(s) === 'feud' ? startFill(s, ctx) : openQuestion(s, ctx);
+    }
+    if (s.phase === 'check') return enter(s, 'board');
+    if (s.phase === 'board') {
+      if (s.feud.board + 1 === ctx.tasks.feud[s.item].length) return openPlaces(s, ctx);
+      s.feud.board += 1;
+      return enter(s, 'board');
+    }
+    if (s.phase === 'places' && s.item + 1 < ctx.tasks.feud.length) {
+      s.item += 1;
+      return startFill(s, ctx);
+    }
     if (s.phase === 'tieAnswer') return enter(s, 'final');
     if (s.phase === 'draw') {
       if (s.r3.entries.some((e) => UNFINISHED.includes(e.status))) {
@@ -444,7 +503,7 @@ const ACTIONS = {
 
   // step keeps rising, so taps from the previous game stay stale.
   newGame(s) {
-    Object.assign(s, { rounds: [], round: 0, item: 0, q: freshQuestion(0, []), r3: null, songs: null, tieWinner: null, ambient: true });
+    Object.assign(s, { rounds: [], round: 0, item: 0, q: freshQuestion(0, []), r3: null, songs: null, feud: null, tieWinner: null, ambient: true });
     for (const player of s.players) player.score = 0;
     enter(s, 'lobby');
   },

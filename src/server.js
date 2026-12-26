@@ -6,7 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
-import { createGame, CYCLES, dispatch, GameError, WRITE_MS } from './game.js';
+import { createGame, CYCLES, dispatch, FILL_MS, GameError, WRITE_MS } from './game.js';
 import { usableSongs } from './songs.js';
 import { viewFor } from './view.js';
 
@@ -21,10 +21,10 @@ const TYPES = {
 };
 const EXTENSIONS = { 'image/jpeg': '.jpg', 'image/png': '.png' };
 const ALLOWED = {
-  phone: ['join', 'claim', 'buzz', 'describe', 'rate'],
+  phone: ['join', 'claim', 'buzz', 'describe', 'fill', 'rate'],
   host: [
     'showLobby', 'start', 'setCycles', 'correct', 'wrong', 'hint', 'play', 'reveal', 'next', 'closeRating',
-    'retryPicture', 'skipPicture', 'rewriteSame', 'rewriteNew', 'adjust', 'freeSeat', 'newGame',
+    'retryPicture', 'skipPicture', 'rewriteSame', 'rewriteNew', 'sortAnswer', 'adjust', 'freeSeat', 'newGame',
   ],
 };
 const BODY_LIMIT = 10 * 1024;
@@ -96,7 +96,7 @@ function readSongs(dir) {
 }
 
 export async function createServer({
-  tasks, songsDir, dataDir, hostKey, publicUrl, drawPicture, writeMs = WRITE_MS, drawMs = DRAW_MS, pingMs = PING_MS,
+  tasks, songsDir, dataDir, hostKey, publicUrl, drawPicture, writeMs = WRITE_MS, fillMs = FILL_MS, drawMs = DRAW_MS, pingMs = PING_MS,
 }) {
   const saveFile = path.join(dataDir, 'game.json');
   const pictures = path.join(dataDir, 'pictures');
@@ -108,7 +108,7 @@ export async function createServer({
   let rewriteTimers = [];
   let closed = false;
 
-  const context = () => ({ now: Date.now(), random: Math.random, tasks, songs, ignoredSongs, writeMs });
+  const context = () => ({ now: Date.now(), random: Math.random, tasks, songs, ignoredSongs, writeMs, fillMs });
 
   function load() {
     let text;
@@ -123,6 +123,7 @@ export async function createServer({
       checkSave(saved, context());
       // A stop during writing must not use up the writing time.
       if (saved.phase === 'write') saved.r3.deadline = Date.now() + writeMs;
+      if (saved.phase === 'fill') saved.feud.deadline = Date.now() + fillMs;
       for (const { rewrite } of saved.r3?.entries ?? []) if (rewrite) rewrite.deadline = Date.now() + writeMs;
       return saved;
     } catch (error) {
@@ -170,9 +171,10 @@ export async function createServer({
     clearTimeout(timer);
     rewriteTimers.forEach(clearTimeout);
     rewriteTimers = [];
-    if (state.phase === 'write') {
+    if (state.phase === 'write' || state.phase === 'fill') {
       const { step } = state;
-      timer = setTimeout(() => apply({ type: 'timeUp', step }), Math.max(0, state.r3.deadline - Date.now()));
+      const { deadline } = state.phase === 'write' ? state.r3 : state.feud;
+      timer = setTimeout(() => apply({ type: 'timeUp', step }), Math.max(0, deadline - Date.now()));
     }
     if (state.phase !== 'draw') return;
     for (const entry of state.r3.entries) {
