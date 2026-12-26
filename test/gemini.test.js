@@ -78,7 +78,7 @@ test('error messages are short and never contain the key', async () => {
 test('without a key: rejects at once and makes no request', async () => {
   const { calls, fetch } = fake(good);
   for (const apiKey of [undefined, '']) {
-    await assert.rejects(makeDrawPicture({ apiKey, fetch })('кот'), { message: 'GEMINI_API_KEY is missing' });
+    await assert.rejects(makeDrawPicture({ apiKey, fetch })('кот'), { message: 'GEMINI_API_KEY is missing', code: 'missing_key' });
   }
   assert.equal(calls.length, 0);
 });
@@ -88,11 +88,11 @@ test('each call has its own 60-second limit', async (t) => {
   t.mock.method(AbortSignal, 'timeout', (ms) => {
     const abort = new AbortController();
     limits.push(ms);
-    queueMicrotask(() => setImmediate(() => abort.abort(new Error('too slow'))));
+    queueMicrotask(() => setImmediate(() => abort.abort(new DOMException('too slow', 'TimeoutError'))));
     return abort.signal;
   });
   const { calls, fetch } = fake(hang);
-  await assert.rejects(draw(fetch, { signal: new AbortController().signal }), { message: 'too slow' });
+  await assert.rejects(draw(fetch, { signal: new AbortController().signal }), { message: 'too slow', code: 'time_limit' });
   assert.deepEqual(limits, [60000, 60000]);
   assert.equal(calls.length, 2);
 });
@@ -104,4 +104,44 @@ test('no second try once the caller gives up', async () => {
   abort.abort(new Error('server closed'));
   await assert.rejects(result, { message: 'server closed' });
   assert.equal(calls.length, 1);
+});
+
+const BLOCKED = ['safety', 'prohibited_content', 'blocklist', 'spii', 'recitation', 'language', 'content_blocked',
+  'image_safety', 'image_prohibited_content', 'image_recitation', 'image_other'];
+
+test('a blocked prompt is not retried, wherever the code is', async () => {
+  for (const code of BLOCKED) {
+    for (const [status, body] of [
+      [400, { error: { code, message: 'no' } }],
+      [200, { status: 'failed', errors: [{ code: code.toUpperCase(), message: 'no' }] }],
+    ]) {
+      const { calls, fetch } = fake(() => Response.json(body, { status }));
+      await assert.rejects(draw(fetch), { code, message: `Gemini HTTP ${status}: no` });
+      assert.equal(calls.length, 1, code);
+    }
+  }
+});
+
+test('other codes are retried once', async () => {
+  for (const [reply, code] of [
+    [() => Response.json({ error: { code: 'quota_exceeded', message: 'q' } }, { status: 429 }), 'quota_exceeded'],
+    [() => Response.json({ errors: [{ code: 'no_image' }] }), 'no_image'],
+    [() => Response.json({ status: 'incomplete' }), 'incomplete'],
+    [() => new Response('<html>', { status: 502 }), 'http_502'],
+    [() => { throw new TypeError('fetch failed'); }, 'network_error'],
+  ]) {
+    const { calls, fetch } = fake(reply);
+    await assert.rejects(draw(fetch), { code });
+    assert.equal(calls.length, 2, code);
+  }
+});
+
+test('a reply without a code is kept for the log, without picture data or key', async () => {
+  const body = { status: 'completed', note: KEY, steps: [{ type: 'other', data: 'A'.repeat(900) }] };
+  await assert.rejects(draw(fake(() => Response.json(body)).fetch), (error) => {
+    assert.equal(error.code, 'no_picture');
+    assert.ok(error.reply.includes('"type":"other"') && error.reply.length <= 500);
+    assert.ok(!error.reply.includes(KEY) && !error.reply.includes('AAAA'));
+    return true;
+  });
 });
