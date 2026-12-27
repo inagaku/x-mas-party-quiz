@@ -19,7 +19,7 @@ Only Round 3 (AI pictures) needs the internet.
    GEMINI_API_KEY=your-key-here
    ```
 
-   The key needs billing turned on. One picture costs about $0.03 (Google's price page, read on 2026-12-24). A full game makes one picture per player in each Round 3 cycle: 3 to 16 pictures with the suggested number of cycles, about $0.09 to $0.48, and never more than the 30 characters in the list (about $0.90). The host page shows the number and the cost before you start. **Try again** asks for one more. With 9 to 12 players, all their pictures are asked for at once; your key's rate limit may refuse some, then use **Try again**.
+   The key needs billing turned on. One picture costs about $0.03 (Google's price page, read on 2026-12-24). A full game makes one picture per player in each Round 3 cycle: 3 to 16 pictures with the suggested number of cycles, about $0.09 to $0.48, and at most 36 (12 players, 3 cycles: about $1.08). The host page shows the number and the cost before you start. **Try again** asks for one more. With 9 to 12 players, all their pictures are asked for at once; your key's rate limit may refuse some, then use **Try again**.
 
 4. Check the key with one picture:
 
@@ -136,6 +136,10 @@ All questions and answers are in `content/tasks.json`. **It contains every answe
 4. Start the program again.
 
 If you change the list of Round 2 pictures, the saved game is set aside and everyone joins again.
+
+### Earlier games
+
+`content/archive/` keeps the tasks of earlier games, and their pictures stay in `cartoon-characters/`. To play one again, stop the program, copy the current `content/tasks.json` into the archive under a new name, then copy the old file over it, for example `cp content/archive/2026-12.json content/tasks.json`. `npm test` checks the number of items in the current game, so its "counts" and "characters are unique" tests, and the whole-game tests, can fail for an older one.
 
 ## Test run before the party
 

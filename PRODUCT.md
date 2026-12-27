@@ -53,13 +53,9 @@ Durable constraints:
 - One small Node.js program with plain web pages, no build step. Fonts are stored locally.
 - Player-facing text is Russian. The host page is English.
 - Names are up to 12 characters.
-- Questions live in `content/tasks.json`, which contains every answer.
+- Questions live in `content/tasks.json`, which contains every answer. Earlier games are kept in `content/archive/`.
 - Songs are files in `songs/`, outside git. A file name is the answer. The TV page needs one click before it may play sound.
 - Each AI picture costs about $0.03 (price read on 2026-12-24).
-
-Open decisions:
-
-- Characters for large groups: the list has 30, so three cycles work for up to 10 players only.
 
 Not included: play over the internet, teams, player accounts, a task editor, sound outside the song round.
 
@@ -72,7 +68,7 @@ Not included: play over the internet, teams, player accounts, a task editor, sou
 ## Evidence on Hand
 
 - Real questions and hints: `content/tasks.json` (contains answers).
-- Twelve Round 2 pictures: `cartoon-characters/` (file names contain answers).
+- Round 2 pictures, twelve per game: `cartoon-characters/` (file names contain answers).
 - Product spec: `docs/superpowers/specs/2026-12-24-new-year-quiz-design.md`. It still describes four players and an "Old New Year postcard" look; this file is newer.
 - A critique of the phone page: `.impeccable/critique/`.
 - There are no player quotes, photos or usage figures. Do not invent any.

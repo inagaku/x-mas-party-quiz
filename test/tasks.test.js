@@ -8,9 +8,9 @@ const graphemes = (s) => [...new Intl.Segmenter('ru').segment(s)].map((g) => g.s
 const words = (s) => s.toLowerCase().replaceAll('ё', 'е').match(/\p{L}+/gu) ?? [];
 
 test('counts', () => {
-  const counts = { emoji: 8, humans: 12, characters: 30, descriptions: 12, truth: 6 };
+  const counts = { emoji: 10, humans: 12, characters: 57, descriptions: 12, truth: 6 };
   for (const [key, n] of Object.entries(counts)) assert.equal(tasks[key].length, n, key);
-  assert.equal(tasks.tie.answer, 'Зверополис');
+  assert.equal(tasks.tie.answer, 'Вверх');
 });
 
 test('emoji puzzles and hints', () => {
@@ -28,7 +28,7 @@ test('picture files exist and are not repeated', () => {
 });
 
 test('characters are unique and not among the pictures', () => {
-  assert.equal(new Set(tasks.characters.map((c) => c.name)).size, 30);
+  assert.equal(new Set(tasks.characters.map((c) => c.name)).size, 57);
   for (const { name, from } of tasks.characters) {
     assert.ok(from, name);
     for (const { answer } of tasks.humans) assert.ok(!words(answer).join(' ').includes(words(name).join(' ')), name);

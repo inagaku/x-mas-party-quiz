@@ -16,7 +16,7 @@ const WHO = Object.keys(NAMES);
 
 // Who gets each speed question, in the order of tasks.json ('-' = nobody). Points A B C D:
 const SPEED = {
-  emoji: 'ABCDABCD', //           2 2 2 2
+  emoji: 'ABCDABCD--', //         2 2 2 2
   humans: 'AAAABBBCCCDD', //      4 3 3 2
   songs: 'AB', //                 1 1 0 0
   descriptions: 'ABCDABCDAB--', // 3 3 2 2
