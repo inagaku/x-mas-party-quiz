@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { keyOf, matchAnswer } from '../src/feud.js';
+import { keyOf } from '../src/feud.js';
 
 const tasks = JSON.parse(readFileSync(new URL('../content/tasks.json', import.meta.url), 'utf8'));
 const graphemes = (s) => [...new Intl.Segmenter('ru').segment(s)].map((g) => g.segment);
@@ -54,12 +54,13 @@ test('truth or AI', () => {
   assert.equal(new Set(tasks.truth.map((t) => t.invented)).size, 3);
 });
 
-test('100 к 1: three forms of five questions, with answers from the best down', () => {
-  assert.deepEqual(tasks.feud.map((heat) => heat.length), [5, 5, 5]);
+test('100 к 1: five forms of five questions, with answers from the best down', () => {
+  assert.deepEqual(tasks.feud.map((heat) => heat.length), [5, 5, 5, 5, 5]);
   const all = tasks.feud.flat();
-  assert.equal(new Set(all.map((q) => q.question)).size, 15);
-  for (const { question, answers } of all) {
-    assert.ok(question.length <= 80, question);
+  assert.equal(new Set(all.map((q) => q.question)).size, 25);
+  for (const { question, answers, source } of all) {
+    assert.ok(question.length <= 85, question);
+    assert.match(source, /^https:\/\/gameshows\.ru\/wiki\/.*\d{4}-\d\d-\d\d\)$/, question); // the broadcast it was played in
     assert.ok(answers.length >= 5 && answers.length <= 8, `${question}: ${answers.length} answers`);
     const points = answers.map((a) => a.points);
     assert.ok(points.every((n, i) => Number.isInteger(n) && n > 0 && (i === 0 || n <= points[i - 1])), `${question}: ${points}`);
@@ -68,9 +69,4 @@ test('100 к 1: three forms of five questions, with answers from the best down',
     const wordings = answers.flatMap((a) => [a.text, ...(a.also ?? [])].map(keyOf));
     assert.deepEqual(wordings.filter((w, i) => wordings.indexOf(w) !== i), [], question);
   }
-});
-
-test('100 к 1: eating less is about losing weight', () => {
-  const { answers } = tasks.feud.flat().find((q) => q.question.startsWith('Что люди обещают'));
-  assert.equal(answers[matchAnswer('меньше есть', answers).answer]?.text, 'Похудеть');
 });

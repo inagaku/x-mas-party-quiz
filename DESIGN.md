@@ -141,6 +141,7 @@ Corners of cards, tags and buttons are square. The buzzer, the moon and the snow
 - **Buzzer.** A thick round button with a dotted ring. Green with a white rim when live, gold when it is your turn, slate with the reason written on it otherwise. It sinks when pressed.
 - **Podium.** Places one to three on timber steps, however many players share them; everyone else in a smaller row in front.
 - **Answers of «100 к 1».** Slate covers with a number; they open one by one, the best last.
+- **Song chart, host page.** Indigo bars on the low indigo, with a red line where the song is; Play or Pause beside it.
 - **Host buttons.** White with a flat indigo frame; green is Correct, red is Wrong or New game, indigo moves on. The line above the buttons names who buzzed or was judged, with Undo.
 
 ## Motion

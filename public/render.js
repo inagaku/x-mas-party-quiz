@@ -31,7 +31,7 @@ const seat = (v, id) => v.players.findIndex((p) => p.id === id);
 
 const SEATS = 12; // as MAX_PLAYERS in src/game.js, which this file cannot import
 
-const CLIPS = [0.5, 1, 2, 4, 8, 15]; // in seconds, as CLIPS in src/game.js
+const CLIPS = [0.5, 1, 2, 4, 8, 16]; // in seconds, as CLIPS in src/game.js
 
 const nameOf = (v, id) => v.players.find((p) => p.id === id)?.name ?? '';
 const names = (v, ids) => list.format(ids.map((id) => nameOf(v, id)));
@@ -108,10 +108,10 @@ const INTROS = {
     'Знаешь, что это, — жми «Знаю!» и называй вслух.',
     'Верно — 1 очко. Ошибка — пропускаешь этот вопрос.',
   ] },
-  feud: { title: '100 к 1', volume: '3 кона', rules: [
+  feud: { title: '100 к 1', volume: '5 конов', rules: [
     'На телефоне — пять вопросов и 30 секунд. Пиши самый популярный ответ, какой придёт в голову.',
     'Чем популярнее ответ, тем больше он стоит. Очки за пять ответов складываются.',
-    'Пять лучших в каждом коне получают 5, 4, 3, 2 и 1 очко.',
+    'Первое место в каждом коне — 3 очка, второе — 2, третье — 1. При равном счёте и очки равные.',
   ] },
   truth: { title: 'Правда или ИИ?', volume: '6 вопросов', rules: [
     'На экране — три факта о Новом годе и Рождестве. Два настоящие, один выдумал ИИ.',
@@ -135,7 +135,7 @@ function songTask(v) {
   const sub = counter(v, 'Песня');
   if (v.phase === 'answer') return top(v, 'Угадай песню', sub, verdict(v)) + stack('solved song-over', answerLine(v.answer));
   const length = v.task.clip / 1000;
-  const card = v.task.clip === null ? '<p>Приготовься слушать</p>'
+  const card = !v.task.clip ? `<p>${v.task.clip === null ? 'Приготовься слушать' : 'Слушай!'}</p>`
     : `<b>${String(length).replace('.', ',')}</b><p>${{ one: 'секунда', many: 'секунд' }[plural.select(length)] ?? 'секунды'}</p>`;
   return top(v, 'Угадай песню', sub, buzzTag(v)) + stack('ask', `<div class="card song"><i>♪</i>${card}<i>♫</i></div>`);
 }
@@ -475,6 +475,7 @@ function hostBody(v) {
   const describer = v.phase === 'guess' && v.entries?.find((e) => e.character === v.answer);
   if (describer) out.push(`<p>Described by ${esc(nameOf(v, describer.playerId))}:</p><p class="said" lang="ru">${esc(describer.text)}</p>`);
   out.push(hostTask(v));
+  if (v.song) out.push('<div data-player></div>'); // host.html puts the player here
   if (buzzing) {
     out.push(`<p><b data-elapsed></b> s elapsed</p>${
       v.out.length ? `<p>Out: ${v.out.map((id) => esc(nameOf(v, id))).join(', ')}</p>` : ''}`);
@@ -551,4 +552,8 @@ function hostTitle(v) {
   return `Round ${v.round + 1} of ${v.rounds}: ${ROUND_NAMES[v.kind]}${v.cycle === null ? '' : `, cycle ${v.cycle + 1} of ${v.cycles}`}${number}`;
 }
 
-export const hostHtml = (v) => `<section class="play"><h1>${hostTitle(v)}</h1>${hostBody(v)}</section>${scores(v)}${actionBar(v)}`;
+const skipRound = (v) => (v.skip ? `<p>${button('skipRound', `Skip to ${esc(v.skip)}`, {
+  step: v.step, confirm: `Leave this round now and go to ${v.skip}? All scores are kept.`,
+})}</p>` : '');
+
+export const hostHtml = (v) => `<section class="play"><h1>${hostTitle(v)}</h1>${skipRound(v)}${hostBody(v)}</section>${scores(v)}${actionBar(v)}`;

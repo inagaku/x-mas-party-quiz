@@ -115,7 +115,6 @@ test('the title stays with the host until the answer', () => {
   for (const state of states) {
     const { answer } = view(state, 'host');
     assert.ok(titles.includes(answer));
-    assert.equal(view(state, 'host').song, null);
     assert.equal(view(state, 'phone', state.players[0].id).song, null);
     for (const v of [view(state, 'screen'), view(state, 'phone', state.players[0].id), view(state, 'phone')]) {
       const seen = titles.filter((title) => JSON.stringify(v).includes(title));
@@ -147,4 +146,63 @@ test('the number of songs is known until the round is over', () => {
   assert.equal(viewFor(begin(ctx), { role: 'screen' }, ctx).songs, 0);
   const setup = viewFor(started(withSongs), { role: 'host' }, { ...withSongs, ignoredSongs: ['x.jpg'] }).setup;
   assert.deepEqual(setup.ignoredSongs, ['x.jpg']);
+});
+
+const at = (s, now, role = 'host') => viewFor(s, { role }, { ...withSongs, now: ctx.now + now });
+const later = (s, now, action) => dispatch(s, { step: s.step, ...action }, { ...withSongs, now: ctx.now + now });
+
+test('the host plays from any place and pauses there', () => {
+  let s = inSongs();
+  const [a] = s.players;
+  s = run(s, { type: 'seek', value: 61.5 });
+  assert.equal(view(s, 'phone', a.id).me.canBuzz, true);
+  assert.deepEqual(view(s, 'screen').task, { clip: 0 });
+  const { from, ms, plays } = view(s, 'screen').song;
+  assert.deepEqual([from, plays], [61.5, 1]);
+  assert.ok(ms > 600000); // to the end of any song
+  assert.equal(at(s, 3000).song.at, 64.5);
+  s = later(s, 4000, { type: 'pause' });
+  assert.equal(view(s, 'screen').song.ms, null);
+  assert.deepEqual([at(s, 9000).song.at, at(s, 9000).song.leftMs], [65.5, 0]);
+  // The clips still start from the usual place, and at the length they had reached.
+  s = run(s, clip(0));
+  assert.equal(view(s, 'screen').song.from, songOf(s.songs.files[s.songs.order[0]]).from);
+  assert.equal(view(s, 'screen').song.ms, 500);
+});
+
+test('the host can also move the song once the answer is shown', () => {
+  let s = run(inSongs(), clip(0), { type: 'reveal' });
+  assert.equal(at(s, 1000).song.leftMs, 29000);
+  s = run(s, { type: 'seek', value: 90 });
+  assert.equal(view(s, 'screen').song.from, 90);
+  s = run(s, { type: 'pause' });
+  assert.equal(view(s, 'screen').song.ms, null);
+  s = run(s, next);
+  assert.deepEqual([view(s, 'screen').song.ms, view(s, 'screen').song.plays, at(s, 5000).song.leftMs], [null, 0, 0]);
+});
+
+test('a buzz stops the song where it is, also after an undo', () => {
+  let s = run(inSongs(), { type: 'seek', value: 10 });
+  const playerId = s.players[0].id;
+  s = later(s, 2000, { type: 'buzz', playerId });
+  assert.deepEqual([at(s, 8000).song.at, view(s, 'screen').song.ms], [12, null]);
+  refuses(s, { type: 'seek', value: 5 });
+  assert.equal(view(run(s, { type: 'wrong', playerId }), 'screen').song.ms, null);
+  s = run(s, { type: 'correct', playerId });
+  assert.equal(view(s, 'screen').song.ms, 30000);
+  assert.equal(view(run(s, { type: 'undo' }), 'screen').song.ms, null);
+});
+
+test('no moving to a place that is not a number, or in another round', () => {
+  for (const value of [-1, NaN, '5', undefined, null]) refuses(inSongs(), { type: 'seek', value });
+  for (const type of ['seek', 'pause']) refuses(run(begin(withSongs), next), { type, value: 1 });
+});
+
+test('a game saved in the song round before the player existed still opens', () => {
+  const s = run(inSongs(), clip(0), clip(1));
+  for (const key of ['from', 'startedAt', 'stoppedAt']) delete s.songs[key];
+  assert.equal(view(s, 'screen').song.ms, 1000);
+  assert.deepEqual(view(s, 'host').task, { clip: 1000 });
+  assert.equal(view(s, 'host').song.leftMs, 0);
+  run(s, { type: 'pause' });
 });

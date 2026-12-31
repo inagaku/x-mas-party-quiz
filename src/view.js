@@ -1,6 +1,6 @@
 // What each role may see. Every view is built from a list of fields, never by copying state.
 import {
-  ANSWER_MS, breakNext, BUZZING, CLIPS, CYCLES, cycleChoice, FILL_MS, freeCharacters, itemsIn, plannedRounds, roundName, roundPlan, undoable, UNFINISHED, waitsForClip, winners,
+  ANSWER_MS, breakNext, BUZZING, CLIPS, CYCLES, cycleChoice, FILL_MS, freeCharacters, itemsIn, plannedRounds, ROUND_PHASES, roundName, roundPlan, undoable, UNFINISHED, waitsForClip, WHOLE_MS, winners,
 } from './game.js';
 import { groupOf } from './feud.js';
 import { songOf } from './songs.js';
@@ -31,8 +31,8 @@ function currentTask(s, ctx) {
   }
   if (s.phase !== 'question' && s.phase !== 'answer') return {};
   if (roundName(s) === 'songs') {
-    const { order, files, level } = s.songs;
-    return { task: { clip: CLIPS[level] ?? null }, answer: songOf(files[order[s.item]]).title };
+    const { order, files, level, plays, from } = s.songs; // clip 0: the host plays it by hand
+    return { task: { clip: !plays ? null : from == null ? CLIPS[level] : 0 }, answer: songOf(files[order[s.item]]).title };
   }
   const t = ctx.tasks[roundName(s)][s.item];
   switch (roundName(s)) {
@@ -54,15 +54,18 @@ function itemCount(s, ctx) {
   return PICTURE_PHASES.includes(s.phase) ? s.r3.order.length : null;
 }
 
-// For the TV only: what to play. The address says nothing about the title.
-function song(s) {
-  if (roundName(s) !== 'songs' || (s.phase !== 'question' && s.phase !== 'answer')) return null;
+// For the TV: what to play. For the host: where the song is now. The address says nothing about the title.
+function song(s, role, ctx) {
+  if (role === 'phone' || roundName(s) !== 'songs' || (s.phase !== 'question' && s.phase !== 'answer')) return null;
   const { order, files, level, plays } = s.songs;
+  // A save from before the player has none of these.
+  const { from: chosen = null, startedAt = null, stoppedAt = null } = s.songs;
   const id = order[s.item];
-  return {
-    id, next: order[s.item + 1] ?? null, from: songOf(files[id]).from,
-    ms: s.phase === 'answer' ? ANSWER_MS : CLIPS[level] ?? null, plays,
-  };
+  const from = chosen ?? songOf(files[id]).from;
+  const length = chosen !== null ? WHOLE_MS : s.phase === 'answer' ? ANSWER_MS : CLIPS[level] ?? null;
+  if (role === 'screen') return { id, next: order[s.item + 1] ?? null, from, ms: stoppedAt === null ? length : null, plays };
+  const played = startedAt === null ? 0 : Math.min((stoppedAt ?? ctx.now) - startedAt, length);
+  return { id, at: from + played / 1000, leftMs: startedAt === null || stoppedAt !== null ? 0 : length - played };
 }
 
 // How many songs are still to come or being played; 0 means the TV needs no sound.
@@ -110,14 +113,15 @@ function form(s, ctx) {
   })).filter(({ groups }) => groups.length);
 }
 
+// What follows this round, or null for the end of the game.
+function afterRound(s) {
+  if (breakNext(s)) return 'Break';
+  return s.round + 1 < (s.rounds?.length ?? 0) ? `Round ${s.round + 2}: ${ROUND_NAMES[s.rounds[s.round + 1]]}` : null;
+}
+
 // Label for the Next button, or null when the rules would refuse it.
 function nextLabel(s, ctx) {
-  const isLast = s.round + 1 >= (s.rounds?.length ?? 0);
-  const nextRound = () => {
-    if (breakNext(s)) return 'Break';
-    if (!isLast) return `Round ${s.round + 2}: ${ROUND_NAMES[s.rounds[s.round + 1]]}`;
-    return winners(s).length > 1 ? 'Tie-breaker' : 'Final';
-  };
+  const nextRound = () => afterRound(s) ?? (winners(s).length > 1 ? 'Tie-breaker' : 'Final');
   const afterCycle = () => {
     if (s.r3.cycle + 1 < (s.r3.cycles ?? CYCLES)) return `Start cycle ${s.r3.cycle + 2}: writing`;
     return nextRound();
@@ -219,7 +223,7 @@ export function viewFor(s, who, ctx) {
     board: board(s, ctx),
     places: s.phase === 'places' ? s.feud.places.map((p) => ({ ...p })) : null,
     songs: songCount(s, ctx),
-    song: who.role === 'screen' ? song(s) : null,
+    song: song(s, who.role, ctx),
     task,
     answer: isHost || REVEALED.includes(s.phase) ? answer : null,
     hint: isHost || hintShown ? hint : null,
@@ -241,6 +245,7 @@ export function viewFor(s, who, ctx) {
       clipLevel: s.songs?.level ?? null,
       elapsedMs: BUZZING.includes(s.phase) ? ctx.now - s.q.openedAt : null,
       next: nextLabel(s, ctx),
+      skip: ROUND_PHASES.includes(s.phase) ? afterRound(s) ?? 'the result' : null,
     };
   }
   if (who.role !== 'phone') return view;

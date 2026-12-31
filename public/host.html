@@ -11,6 +11,7 @@
 <main id="host"></main>
 <script type="module">
 import { act, connect, paint } from '/public/client.js';
+import { createPlayer } from '/public/player.js';
 import { barGuard, hostHtml } from '/public/render.js';
 
 const page = document.getElementById('host');
@@ -23,9 +24,17 @@ function elapsed() {
 }
 setInterval(elapsed, 250);
 
+async function send(action) {
+  page.querySelector('.msg').textContent = '';
+  const { ok, message } = await act(action);
+  if (!ok) page.querySelector('.msg').textContent = message;
+}
+const player = createPlayer(send);
+
 connect('host', (view) => {
   opened = view.elapsedMs === null ? null : performance.now() - view.elapsedMs;
   paint(page, hostHtml(view));
+  player.see(view, page.querySelector('[data-player]'));
   const buttons = [...page.querySelectorAll('.bar button')].map(({ dataset }) => [dataset.act, dataset.step, dataset.player, dataset.value]);
   guard.see(JSON.stringify(buttons), performance.now());
   elapsed();
@@ -37,14 +46,11 @@ page.addEventListener('click', async (event) => {
   if (button.closest('.bar') && !guard.ready(performance.now())) return;
   const { act: type, step, player, delta, value, group, kind, confirm: question } = button.dataset;
   if (question && !window.confirm(question)) return;
-  const msg = page.querySelector('.msg');
-  msg.textContent = '';
   button.disabled = true;
-  const { ok, message } = await act({
+  await send({
     type, kind, playerId: player, step: step && Number(step), delta: delta && Number(delta), value: value && Number(value), group: group && Number(group),
   });
   button.disabled = false;
-  if (!ok) page.querySelector('.msg').textContent = message;
 });
 </script>
 </body>

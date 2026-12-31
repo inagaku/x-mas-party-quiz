@@ -1,5 +1,5 @@
 // «100 к 1»: which listed answer a typed text means, and what a heat is worth. Pure.
-const PLACE_POINTS = 5; // for the first place; each next place gets one less
+const PLACE_POINTS = 3; // for the first place; each next place gets one less
 
 const normalise = (text) => text.normalize('NFC').toLowerCase().replaceAll('ё', 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 // Text with no letters, such as an emoji, stays itself, so the host still sees it.
@@ -64,7 +64,8 @@ export function heatTotals(entries, groups, questions) {
 
 export function heatPlaces(totals) {
   return totals.map(({ playerId, total }) => {
-    const place = 1 + totals.filter((t) => t.total > total).length;
+    // Equal totals share a place, and the next place follows without a gap.
+    const place = 1 + new Set(totals.filter((t) => t.total > total).map((t) => t.total)).size;
     return { playerId, total, place, points: total > 0 ? Math.max(0, PLACE_POINTS + 1 - place) : 0 };
   }).sort((a, b) => a.place - b.place);
 }

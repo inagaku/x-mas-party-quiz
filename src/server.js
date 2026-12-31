@@ -23,7 +23,7 @@ const EXTENSIONS = { 'image/jpeg': '.jpg', 'image/png': '.png' };
 const ALLOWED = {
   phone: ['join', 'claim', 'buzz', 'describe', 'fill', 'rate'],
   host: [
-    'showLobby', 'start', 'setCycles', 'toggleRound', 'moveRound', 'correct', 'wrong', 'undo', 'hint', 'play', 'reveal', 'next', 'closeRating',
+    'showLobby', 'start', 'setCycles', 'toggleRound', 'moveRound', 'correct', 'wrong', 'undo', 'hint', 'play', 'seek', 'pause', 'reveal', 'next', 'skipRound', 'closeRating',
     'retryPicture', 'skipPicture', 'rewriteSame', 'rewriteNew', 'sortAnswer', 'adjust', 'freeSeat', 'newGame',
   ],
 };

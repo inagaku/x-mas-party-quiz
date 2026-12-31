@@ -517,7 +517,7 @@ const playButtons = (out) => [...out.matchAll(/<button[^>]*data-act="play"([^>]*
 test('host: the play buttons follow the clip', () => {
   assert.deepEqual(playButtons(songHost(null)), [['Play 0.5 s', '0', false]]);
   assert.deepEqual(playButtons(songHost(1)), [['Longer: 2 s', '2', false], ['Replay 1 s', '1', false]]);
-  assert.deepEqual(playButtons(songHost(5)), [['Longest clip', '5', true], ['Replay 15 s', '5', false]]);
+  assert.deepEqual(playButtons(songHost(5)), [['Longest clip', '5', true], ['Replay 16 s', '5', false]]);
   assert.ok(playButtons(songHost(1, { buzzedBy: 'b' })).every(([, , disabled]) => disabled));
   assert.deepEqual(playButtons(host('answer', { ...SONG, task: { clip: 500 }, answer: 'х', clipLevel: 0 })), []);
   const out = songHost(0);
@@ -591,7 +591,7 @@ test('100 к 1 on the TV', () => {
   const table = html('places', { ...FEUD, places: RESULT });
   assert.ok(table.includes('120') && table.includes('+5') && !table.includes('+0'));
   for (const out of [form, board, table, html('intro', FEUD)]) assert.ok(!out.includes('undefined') && !out.includes('<b>&"'));
-  assert.ok(html('intro', FEUD).includes('3 кона'));
+  assert.ok(html('intro', FEUD).includes('5 конов'));
 });
 
 test('host: each leftover has a button for every answer and for 0', () => {

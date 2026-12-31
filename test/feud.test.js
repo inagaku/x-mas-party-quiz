@@ -36,12 +36,12 @@ test('a typo never swaps a whole short word', () => {
   assert.deepEqual(matchAnswer('мне нравитса', list), { answer: 1, match: 'typo' });
 });
 
-test('places: ties share, the next place is skipped, zero earns nothing', () => {
-  const result = heatPlaces([['a', 50], ['b', 90], ['c', 90], ['d', 20], ['e', 10], ['f', 5], ['g', 0]].map(([playerId, total]) => ({ playerId, total })));
-  assert.deepEqual(result.map((r) => [r.playerId, r.place, r.points]), [
-    ['b', 1, 5], ['c', 1, 5], ['a', 3, 3], ['d', 4, 2], ['e', 5, 1], ['f', 6, 0], ['g', 7, 0],
-  ]);
-  assert.equal(heatPlaces([{ playerId: 'a', total: 0 }])[0].points, 0);
+test('places: ties share, the next place follows without a gap, zero earns nothing', () => {
+  const earned = (...totals) => heatPlaces(totals.map((total, i) => ({ playerId: `${i}`, total }))).map((r) => [r.place, r.points]);
+  assert.deepEqual(earned(90, 90, 50, 20), [[1, 3], [1, 3], [2, 2], [3, 1]]);
+  assert.deepEqual(earned(90, 50, 50, 50, 20, 10), [[1, 3], [2, 2], [2, 2], [2, 2], [3, 1], [4, 0]]);
+  assert.deepEqual(earned(10, 90, 0), [[1, 3], [2, 2], [3, 0]]);
+  assert.deepEqual(earned(0, 0), [[1, 0], [1, 0]]);
 });
 
 test('answers are grouped by question; blanks are left out and an emoji is not', () => {
@@ -128,7 +128,7 @@ test('the host sorts a leftover, and may change it', () => {
   refuses(run(s, next), sort(0, 1));
 });
 
-test('points come with the places: 5, 5 and 3', () => {
+test('points come with the places: 3, 3 and 2', () => {
   let s = inFeud('Аня', 'Миша', 'Оля');
   s = run(s, fill(s, 0, listed(s, 0)), fill(s, 1, listed(s, 0)), fill(s, 2, listed(s, 1)));
   for (let i = 0; i < 5; i += 1) {
@@ -136,7 +136,7 @@ test('points come with the places: 5, 5 and 3', () => {
     assert.deepEqual([s.phase, s.feud.board, s.players.map((p) => p.score)], ['board', i, [0, 0, 0]]);
   }
   s = run(s, next);
-  assert.deepEqual([s.phase, s.players.map((p) => p.score)], ['places', [5, 5, 3]]);
+  assert.deepEqual([s.phase, s.players.map((p) => p.score)], ['places', [3, 3, 2]]);
 });
 
 test('three heats, then the next round; Next is offered exactly when it works', () => {
@@ -152,7 +152,7 @@ test('three heats, then the next round; Next is offered exactly when it works', 
   const heat = ['fill', 'check', 'board', 'board', 'board', 'board', 'board', 'places'];
   assert.deepEqual(seen, [...heat, ...heat, ...heat]);
   assert.equal(s.rounds[s.round], 'truth');
-  assert.equal(s.players[0].score, 5); // alone: first place for a total above 0, nothing for empty forms
+  assert.equal(s.players[0].score, 3); // alone: first place for a total above 0, nothing for empty forms
   assert.equal(run(s, { type: 'newGame' }).feud, null);
 });
 
@@ -189,7 +189,7 @@ test('what each page gets', () => {
   assert.deepEqual([board.number, board.count, board.question], [1, 5, 'Вопрос-0-0']);
   assert.deepEqual(board.answers[0], { text: 'ФормаОтвет-0-0-0', points: 40, by: [b] });
   s = run(s, next, next, next, next, next);
-  assert.deepEqual(view(s, 'phone', a).places, [{ playerId: b, total: 200, place: 1, points: 5 }, { playerId: a, total: 0, place: 2, points: 0 }]);
+  assert.deepEqual(view(s, 'phone', a).places, [{ playerId: b, total: 200, place: 1, points: 3 }, { playerId: a, total: 0, place: 2, points: 0 }]);
 });
 
 test('listed answers and typed texts stay private until their board', () => {

@@ -24,7 +24,7 @@ const SPEED = {
 };
 const SONGS = ['Секретная песня раз', 'Секретная песня два'];
 // 100 к 1: which listed answer each player types to every question. A and B share first place.
-const TYPED = { A: 0, B: 0, C: 1, D: 2 }; // 5 5 3 2 in each of three heats
+const TYPED = { A: 0, B: 0, C: 1, D: 2 }; // 3 3 2 1 in each of five heats
 // Round 3, by describer and cycle: who guesses, and the ratings the others give.
 const PICTURES = {
   A: [{ guess: 'B', ratings: { B: 5, C: 4, D: 4 } }, //  4.33 -> 4
@@ -41,8 +41,8 @@ const PICTURES = {
     { guess: '-', ratings: { A: 2, B: 2, C: 2 } }], //    2
 };
 // Describing: A 4+3+4, B 5+3+4, C 2+4+3, D 3+1+2. Guessing: A 3, B 3, C 1, D 2. Round 3: 14 15 10 8.
-// The speed rounds give 12 11 11 10 and 100 к 1 gives 15 15 9 6: A and B tie on 41. B wins the tie-breaker, which adds nothing.
-const FINAL = { A: 41, B: 41, C: 30, D: 24 };
+// The speed rounds give 12 11 11 10 and 100 к 1 gives 15 15 10 5: A and B tie on 41. B wins the tie-breaker, which adds nothing.
+const FINAL = { A: 41, B: 41, C: 31, D: 23 };
 
 async function songFolder(dataDir) {
   for (const title of SONGS) await writeFile(path.join(dataDir, `${title}.mp3`), 'fake-mp3');

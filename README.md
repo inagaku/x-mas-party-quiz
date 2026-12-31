@@ -79,6 +79,7 @@ First, on every phone, yours included, set Auto-Lock (screen timeout) to **Never
 3. **A question:** it appears on the TV. The first player to tap the buzzer answers aloud. You tap **Correct, +1** or **Wrong**. After "Wrong" the others can buzz. Tapped the wrong button? **Undo** takes back the last judgement until you move on. If nobody knows, tap **Show answer**.
 4. **Show hint** is there in Emoji Cipher, Characters as Humans and Funny Descriptions. The host page counts the seconds, so you can wait 20–30 seconds before using it.
 5. The button at the bottom right moves the game on. Its label says what comes next.
+6. A round takes too long? **Skip to …** at the top of the page ends it at once and goes to the next round, or to the break if that comes first. It asks first, and it cannot be undone. All scores are kept. A picture being rated gets the ratings given so far, and a «100 к 1» form that has already closed still gives its points; a form still being filled in does not.
 
 The rounds, in the usual order:
 
@@ -93,14 +94,15 @@ The rounds, in the usual order:
    - With one player there is nobody to guess or rate: each picture opens with the character and the description, and the player gets 3 points. Just tap the Next button.
    - The break usually follows this round; you can move it in the lobby.
 4. **Guess the Song:**
-   - Tap **Play 0.5 s**. **Longer** plays 1, 2, 4, 8, then 15 seconds, always from the same place. **Replay** repeats the last length. Nobody can buzz before the first clip.
+   - Tap **Play 0.5 s**. **Longer** plays 1, 2, 4, 8, then 16 seconds, always from the same place. **Replay** repeats the last length. Nobody can buzz before the first clip.
+   - The **chart** shows the whole song and where it is now. Tap or drag on it to play from that place to the end, and use **Pause** and **Play** at any moment. It works during the question and after the answer, so you can go straight to the chorus. The sound comes from the TV; your page only controls it. If the answer is not shown yet, players can buzz as usual.
    - A buzz stops the music. After **Wrong** it stays silent until you tap a play button.
    - A right answer gives 1 point at any length. Then the TV shows the title and plays up to 30 seconds more.
 5. **Funny Descriptions:** guess the film.
-6. **«100 к 1»,** three times:
+6. **«100 к 1»,** five times:
    - Everyone answers the same five questions on their phone in 30 seconds. The more popular an answer is on the list, the more it is worth.
    - The game ignores capitals, е/ё and small typos. Your page shows what it could not match, and what it matched only through a typo. Tap what each answer means, or **0**. Anything you leave counts as 0.
-   - **Show answers** opens one question at a time on the TV, then the places. The answers of a question open by themselves, the best one last. The first five places get 5, 4, 3, 2 and 1 points. Equal totals share a place.
+   - **Show answers** opens one question at a time on the TV, then the places. The answers of a question open by themselves, the best one last. First place gets 3 points, second 2, third 1. Equal totals share a place and its points, and the next place follows without a gap: 3, 3, 2, 1 or 3, 2, 2, 1. A total of 0 gets nothing.
 7. **Truth or AI:** the player says the number of the invented statement. A right answer gives 2 points, a wrong one takes 1 away. A score never drops below 0.
 
 If players tie for first place, a tie-breaker starts. Only the tied players can buzz, and it adds no points.
@@ -130,9 +132,9 @@ If the laptop's address changes in the middle of a game, the links change too an
 All questions and answers are in `content/tasks.json`. **It contains every answer**, so do not open it in front of players.
 
 1. On the host page, tap **New game**, then stop the program.
-2. Edit the file. Keep the same number of items in each list, and the same tie-breaker film. The «100 к 1» questions are under `feud`: three groups of five. `points` go from the best answer down and add up to at most 100; `also` lists other wordings that count as the same answer.
+2. Edit the file. Keep the same number of items in each list, and the same tie-breaker film. The «100 к 1» questions are under `feud`: five groups of five. `points` go from the best answer down and add up to at most 100; `also` lists other wordings that count as the same answer.
 
-   **The «100 к 1» points that came with the program are invented, not a real survey.**
+   The 25 questions, their answers and points are from real broadcasts of «Сто к одному», as recorded by the fan site gameshows.ru; `source` is the page of each broadcast. Only the `also` wordings are ours, and where the show listed two answers in one line («Чек/Бланк заказа»), the second is in `also`.
 3. Run `npm test`. It catches common mistakes, such as a text too long for the screen.
 4. Start the program again.
 

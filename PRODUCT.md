@@ -37,10 +37,12 @@ Rounds, in the usual order (before Start the host can reorder them or turn some 
 1. Emoji Cipher: guess the film.
 2. Characters as Humans: guess the character in the picture.
 3. Describe It to the AI: write for 20 seconds, AI draws, guess, rate from 1 to 5.
-4. Guess the Song: clips from 0.5 to 15 seconds, guessed with the buzzer. Left out when the song folder is empty.
+4. Guess the Song: clips from 0.5 to 16 seconds, guessed with the buzzer; the host can also play from any place and pause. Left out when the song folder is empty.
 5. Funny Descriptions: guess the film.
-6. «100 к 1»: three timed forms of five questions; popular answers are worth more, and the first five places get 5 to 1 points.
+6. «100 к 1»: five timed forms of five questions from real broadcasts of the show; popular answers are worth more, and the first three places get 3, 2 and 1 points, with equal totals sharing a place.
 7. Truth or AI: find the invented statement; right gives 2 points, wrong takes 1 away, never below 0.
+
+The host can end any round early; scores are kept.
 
 A tie for first place opens a tie-breaker for the tied players only.
 

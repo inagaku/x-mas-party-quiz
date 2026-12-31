@@ -16,22 +16,23 @@ const HINT_ROUNDS = ['emoji', 'humans', 'descriptions'];
 export const CYCLES = 3; // the most; also what a save without its own number was dealt for
 export const MAX_PLAYERS = 12;
 export const WRITE_MS = 20000;
-export const CLIPS = [500, 1000, 2000, 4000, 8000, 15000];
+export const CLIPS = [500, 1000, 2000, 4000, 8000, 16000];
 export const ANSWER_MS = 30000; // how much of a song plays once it is solved
 export const FILL_MS = 30000;
+export const WHOLE_MS = 3600000; // from a place the host chose, a song plays to its end
 const ANSWER_LIMIT = 40;
 const TEXT_LIMIT = 500;
 const FALLBACK_POINTS = 3; // skipped picture, or nobody rated
 // An entry in one of these states still holds the pictures back.
 export const UNFINISHED = ['pending', 'failed', 'rewriting'];
 const STEPPED = [
-  'buzz', 'correct', 'wrong', 'undo', 'hint', 'play', 'reveal', 'next',
+  'buzz', 'correct', 'wrong', 'undo', 'hint', 'play', 'seek', 'pause', 'reveal', 'next', 'skipRound',
   'describe', 'fill', 'sortAnswer', 'rate', 'closeRating', 'timeUp', 'rewriteTimeUp', 'pictureReady', 'pictureFailed',
 ];
 
 // The host page is English; these refusals can reach both the host and players.
 const HOST_ACTIONS = [
-  'showLobby', 'start', 'setCycles', 'toggleRound', 'moveRound', 'correct', 'wrong', 'undo', 'hint', 'play', 'reveal', 'next', 'closeRating',
+  'showLobby', 'start', 'setCycles', 'toggleRound', 'moveRound', 'correct', 'wrong', 'undo', 'hint', 'play', 'seek', 'pause', 'reveal', 'next', 'skipRound', 'closeRating',
   'retryPicture', 'skipPicture', 'rewriteSame', 'rewriteNew', 'sortAnswer', 'adjust', 'freeSeat', 'newGame',
 ];
 const FOR_HOST = {
@@ -67,7 +68,7 @@ export function createGame(ctx) {
 export const roundName = (s) => s.rounds?.[s.round];
 
 // A song nobody has heard yet cannot be guessed.
-export const waitsForClip = (s) => s.phase === 'question' && roundName(s) === 'songs' && s.songs.level === null;
+export const waitsForClip = (s) => s.phase === 'question' && roundName(s) === 'songs' && !s.songs.plays;
 
 export const itemsIn = (s, ctx) => (roundName(s) === 'songs' ? s.songs.order : ctx.tasks[roundName(s)]).length;
 
@@ -144,18 +145,30 @@ function enter(s, phase) {
   s.step += 1;
 }
 
+// from is a second of the song the host chose, or null for its usual start.
+function startSong(s, from, ctx) {
+  Object.assign(s.songs, { from, startedAt: ctx.now, stoppedAt: null });
+}
+
+function stopSong(s, ctx) {
+  if (roundName(s) === 'songs') s.songs.stoppedAt ??= ctx.now;
+}
+
 function openQuestion(s, ctx, eligible = s.players.map((p) => p.id), phase = 'question') {
   s.q = freshQuestion(ctx.now, eligible);
-  if (s.songs) Object.assign(s.songs, { level: null, plays: 0 });
+  if (s.songs) Object.assign(s.songs, { level: null, plays: 0, from: null, startedAt: null, stoppedAt: null });
   enter(s, phase);
 }
 
 const AFTER_QUESTION = { question: 'answer', guess: 'rate', tie: 'tieAnswer' };
+// Every phase that belongs to a round, so the host can leave the round from it.
+export const ROUND_PHASES = ['intro', 'question', 'answer', 'write', 'draw', 'guess', 'rate', 'rated', 'fill', 'check', 'board', 'places'];
 export const BUZZING = Object.keys(AFTER_QUESTION);
 
-function endQuestion(s, solvedBy) {
+function endQuestion(s, solvedBy, ctx) {
   s.q.solvedBy = solvedBy;
   s.q.buzzedBy = null;
+  if (s.phase === 'question' && roundName(s) === 'songs') startSong(s, null, ctx);
   enter(s, AFTER_QUESTION[s.phase]);
 }
 
@@ -383,25 +396,26 @@ const ACTIONS = {
     s.r3 = { deck, cycles, cycle: 0, deadline: 0, order: [], current: null, entries: [] };
     const songs = ctx.songs ?? [];
     const files = Object.fromEntries(songs.map((file) => [randomId(ctx), file]));
-    s.songs = songs.length ? { order: songOrder(files, ctx), files, level: null, plays: 0 } : null;
+    s.songs = songs.length ? { order: songOrder(files, ctx), files, level: null, plays: 0, from: null, startedAt: null, stoppedAt: null } : null;
     enter(s, 'intro');
   },
 
-  buzz(s, { playerId }) {
+  buzz(s, { playerId }, ctx) {
     expectPhase(s, ...BUZZING);
     if (!s.q.eligible.includes(playerId) || s.q.out.includes(playerId)) fail('Сейчас ты не отвечаешь');
     if (waitsForClip(s)) fail('Песня ещё не звучала');
     if (s.q.buzzedBy) fail('Кто-то уже отвечает');
     s.q.buzzedBy = playerId;
+    stopSong(s, ctx);
   },
 
-  correct(s, { playerId }) {
+  correct(s, { playerId }, ctx) {
     const player = answering(s, playerId);
     const before = { type: 'correct', playerId, phase: s.phase, q: structuredClone(s.q) };
     let change = 0;
     if (s.phase === 'tie') s.tieWinner = playerId; // decides first place, adds no point
     else change = addPoints(player, roundName(s) === 'truth' ? 2 : 1);
-    endQuestion(s, playerId);
+    endQuestion(s, playerId, ctx);
     s.judged = { ...before, change, step: s.step };
   },
 
@@ -414,7 +428,7 @@ const ACTIONS = {
   },
 
   // Back to the moment before the last judgement: that player is answering again.
-  undo(s) {
+  undo(s, _action, ctx) {
     const last = undoable(s) ?? fail('There is nothing to undo');
     addPoints(findPlayer(s, last.playerId), -last.change);
     if (last.type === 'correct') {
@@ -423,6 +437,7 @@ const ACTIONS = {
     }
     s.q = { ...last.q, hintShown: s.q.hintShown };
     s.judged = null;
+    stopSong(s, ctx);
   },
 
   hint(s) {
@@ -432,7 +447,7 @@ const ACTIONS = {
   },
 
   // value is an index into CLIPS: the length just heard, or the next one.
-  play(s, { value }) {
+  play(s, { value }, ctx) {
     expectPhase(s, 'question');
     if (roundName(s) !== 'songs') fail('This round has no songs');
     if (s.q.buzzedBy) fail('Somebody is answering');
@@ -440,11 +455,28 @@ const ACTIONS = {
     if (!Object.hasOwn(CLIPS, value) || (value !== level && value !== (level ?? -1) + 1)) fail('Clips get longer one step at a time');
     s.songs.level = value;
     s.songs.plays += 1;
+    startSong(s, null, ctx);
   },
 
-  reveal(s) {
+  // Plays from any second the host picks, also once the answer is shown.
+  seek(s, { value }, ctx) {
+    expectPhase(s, 'question', 'answer');
+    if (roundName(s) !== 'songs') fail('This round has no songs');
+    if (s.q.buzzedBy) fail('Somebody is answering');
+    if (!Number.isFinite(value) || value < 0) fail('There is no such place in the song');
+    s.songs.plays += 1;
+    startSong(s, value, ctx);
+  },
+
+  pause(s, _action, ctx) {
+    expectPhase(s, 'question', 'answer');
+    if (roundName(s) !== 'songs') fail('This round has no songs');
+    stopSong(s, ctx);
+  },
+
+  reveal(s, _action, ctx) {
     expectPhase(s, ...BUZZING);
-    endQuestion(s, null);
+    endQuestion(s, null, ctx);
   },
 
   describe(s, { playerId, text, final }) {
@@ -573,6 +605,15 @@ const ACTIONS = {
       return openQuestion(s, ctx);
     }
     return nextRound(s, ctx);
+  },
+
+  // Ends the round early. Answers and ratings already given still count.
+  skipRound(s, _action, ctx) {
+    expectPhase(s, ...ROUND_PHASES);
+    if (s.phase === 'rate') endRating(s);
+    if (s.phase === 'check' || s.phase === 'board') openPlaces(s, ctx);
+    s.q = freshQuestion(ctx.now, []);
+    nextRound(s, ctx);
   },
 
   adjust(s, { playerId, delta }) {

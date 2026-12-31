@@ -331,6 +331,15 @@ body.host{--px:2px;--deep:#2b3a86;background:#dfe6fb;color:var(--ink)}
 .host .seg button{font-size:18px}
 .host button:disabled{opacity:.45;cursor:default}
 .host :focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.player{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;margin-top:14px;color:var(--deep)}
+.player button{width:104px;height:64px}
+.chart{position:relative;height:64px;background:#d3dcf5;cursor:pointer;touch-action:pan-y;user-select:none}
+.chart canvas{display:block;width:100%;height:100%}
+.chart i{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:#c42a42;pointer-events:none}
+.chart input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}
+.chart:has(:focus-visible){outline:3px solid var(--ink);outline-offset:3px}
+.host .player p{grid-column:2;display:flex;justify-content:space-between;gap:10px;margin:0;color:var(--ink);font-variant-numeric:tabular-nums}
+.player [hidden]{display:none}
 .btns{display:flex;flex-wrap:wrap;gap:12px;padding:2px}
 .why{font-weight:800;color:#a81f38;overflow-wrap:anywhere}
 html:has(body.host){scrollbar-gutter:stable}
@@ -347,3 +356,4 @@ html:has(body.host){scrollbar-gutter:stable}
 .host .bar .minor button{height:44px;font-size:clamp(14px,4vw,16px);line-height:1.2;padding:2px 4px}
 .host .bar .main button{height:66px;font-size:clamp(14px,4vw,17px);line-height:1.2;padding:2px 6px}
 @media (max-width:760px){.host #host{grid-template-columns:minmax(0,1fr);padding:10px 8px 250px}}
+@media (max-width:760px){.chart{grid-column:1/-1;order:-1}.player button{height:44px}}
