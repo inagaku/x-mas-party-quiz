@@ -168,6 +168,16 @@ function shuffle(items, ctx) {
   return list;
 }
 
+// Two Russian songs, then one in another language; whatever is left over comes last.
+function songOrder(files, ctx) {
+  const ids = shuffle(Object.keys(files), ctx);
+  const russian = ids.filter((id) => /[а-яё]/i.test(files[id]));
+  const other = ids.filter((id) => !russian.includes(id));
+  const order = [];
+  while (russian.length || other.length) order.push(...russian.splice(0, 2), ...other.splice(0, 1));
+  return order;
+}
+
 const entryOf = (s, playerId) => s.r3.entries.find((e) => e.playerId === playerId) ?? fail('Игрок не найден');
 
 function startWriting(s, ctx) {
@@ -373,7 +383,7 @@ const ACTIONS = {
     s.r3 = { deck, cycles, cycle: 0, deadline: 0, order: [], current: null, entries: [] };
     const songs = ctx.songs ?? [];
     const files = Object.fromEntries(songs.map((file) => [randomId(ctx), file]));
-    s.songs = songs.length ? { order: shuffle(Object.keys(files), ctx), files, level: null, plays: 0 } : null;
+    s.songs = songs.length ? { order: songOrder(files, ctx), files, level: null, plays: 0 } : null;
     enter(s, 'intro');
   },
 

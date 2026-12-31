@@ -93,6 +93,19 @@ test('every song is played once, then the next round begins', () => {
   assert.equal(run(s, { type: 'newGame' }).songs, null);
 });
 
+test('two Russian songs, then one in another language, and none is lost', () => {
+  const pattern = (songs) => {
+    const { order, files } = begin({ ...ctx, songs }).songs;
+    assert.deepEqual(order.map((id) => files[id]).sort(), [...songs].sort());
+    return order.map((id) => (/[а-я]/i.test(files[id]) ? 'R' : 'E')).join('');
+  };
+  const russian = Array.from({ length: 9 }, (_, i) => `Песня ${i}.mp3`);
+  const english = Array.from({ length: 4 }, (_, i) => `Song ${i}.mp3`);
+  assert.equal(pattern([...english, ...russian]), 'RRERRERRERRER');
+  assert.equal(pattern([...english, ...russian.slice(0, 3)]), 'RREREEE');
+  assert.equal(pattern(russian.slice(0, 3)), 'RRR');
+});
+
 test('the title stays with the host until the answer', () => {
   let s = inSongs();
   const states = [s];

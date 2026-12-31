@@ -31,7 +31,7 @@ Only Describe It to the AI (AI pictures) needs the internet.
 
 ## Songs for Guess the Song
 
-Put the songs in a folder named `songs` in the project folder. About 8 make a good round; every song in the folder is played, in random order.
+Put the songs in a folder named `songs` in the project folder. About 8 make a good round; every song in the folder is played: two Russian songs, then one in another language, picked at random. A song counts as Russian if its file name has Russian letters.
 
 - Files are `.mp3`, `.m4a` or `.wav`. The file name is the answer: `ABBA - Happy New Year.mp3`.
 - If a song starts too quietly, add the second to start from: `ABBA - Happy New Year @12.mp3`. Players never see the `@12`.
