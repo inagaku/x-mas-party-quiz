@@ -74,7 +74,9 @@ export function snowman(i, score, mood = '') {
   };
   const lids = [-1, 1].map((s) => line(`M${x + s * e - 1.1} ${eyeY}q1.100 1.100 2.200 0`, INK, 0.7)).join('');
   const eyes = [-1, 1].map((s) => `<ellipse cx="${n(x + s * e)}" cy="${n(eyeY)}" rx="1.15" ry="1.65" fill="${INK}"/>${ball(x + s * e + 0.35, eyeY - 0.6, 0.42, '#fff')}`).join('');
-  return svg(w, h, 'snowman', `<g fill="${INK}" opacity=".85">${ball(x + 1, bodyY + 0.8, r, INK)}${ball(x + 1, headY + 0.8, head, INK)}</g>`
+  // --b: everyone blinks at their own moment, also when the whole row has just been painted
+  return svg(w, h, 'snowman', `<g style="--b:-${n((i * 1.7) % 4.6)}s">`
+    + `<g fill="${INK}" opacity=".85">${ball(x + 1, bodyY + 0.8, r, INK)}${ball(x + 1, headY + 0.8, head, INK)}</g>`
     + `<g class="arms">${arm(-1)}${arm(1)}</g>${snow(x, bodyY, r)}${snow(x, headY, head)}`
     + `<g>${[-1, 1].map((s) => ball(x + s * head * 0.68, eyeY + head * 0.3, head * 0.14, '#ff9aa8')).join('')}${mood === 'nap' ? lids : `<g>${lids}</g>`}</g>`
     // the open eyes cover the lids with a patch of snow, so a blink needs no second drawing
@@ -83,7 +85,7 @@ export function snowman(i, score, mood = '') {
     + (mood === 'up' ? path(`M${x - head * 0.32} ${eyeY + head * 0.52}q${head * 0.3} ${head * 0.34} ${head * 0.6} 0z`, INK) : '')
     + path(`M${x + head * 0.2} ${neck}l${head * 0.62} 0l1.200 ${r * 0.8}l${-head * 0.6} .4z`, colours[1])
     + path(`M${x - head * 0.88} ${neck - 1.4}Q${x} ${neck + 1.6} ${x + head * 0.88} ${neck - 1.4}L${x + head * 0.94} ${neck + 1.2}Q${x} ${neck + 4.4} ${x - head * 0.94} ${neck + 1.2}z`, colours[0])
-    + HATS[hatOf(i)](x, headY - head * 0.6, head, colours));
+    + `<g class="hat">${HATS[hatOf(i)](x, headY - head * 0.6, head, colours)}</g></g>`);
 }
 
 // The buzzer. The colours come from CSS, by state.

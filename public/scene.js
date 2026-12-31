@@ -155,11 +155,11 @@ function flower(c, x, y, r, [a, b], age) {
 }
 
 // A paper burst: rises from behind the roofs, or opens at once where someone tapped.
-function burst(x, y, r, from) {
+function burst(x, y, r, from, layer = 'sky') {
   const colours = [pick(BRIGHT), pick(BRIGHT)];
   let age = from ? 0 : 0.8;
   return {
-    layer: 'sky', burst: { x, y, r },
+    layer, burst: { x, y, r },
     play(c, dt) {
       age += dt;
       if (age < 0.8) {
@@ -384,8 +384,8 @@ function pair() {
 
 // Behind the town: the rocket's way across the sky as two curves, and the big wheel.
 // It passes below the titles of every round and climbs only at the moon.
-const FLIGHT = [[[-420, 500], [400, 420], [1000, 375]], [[1000, 375], [1500, 337], [2300, -330]]];
-function flight(c, t) {
+const FLIGHT = [[[-420, 500], [400, 425], [1180, 385]], [[1180, 385], [1560, 365], [2300, -330]]];
+function flight(c, t, trail) {
   const at = (t / 13) % 2;
   const [[x0, y0], [x1, y1], [x2, y2]] = FLIGHT[Math.floor(at)];
   const u = at % 1;
@@ -394,7 +394,7 @@ function flight(c, t) {
   c.translate(mix(x0, x1, x2), mix(y0, y1, y2));
   c.rotate(Math.atan2((1 - u) * (y1 - y0) + u * (y2 - y1), (1 - u) * (x1 - x0) + u * (x2 - x1)));
   c.scale(1.4, 1.4);
-  paint(c, ROCKET());
+  paint(c, ROCKET(), { trail: (k) => { k.globalAlpha *= trail; } });
   c.restore();
 }
 const WHEEL = once(() => parse(`<g transform="translate(958 560)">${wheel(112)}</g>`));
@@ -402,13 +402,14 @@ const WHEEL = once(() => parse(`<g transform="translate(958 560)">${wheel(112)}<
 const KINDS = {
   tv: {
     drawing: TV, ground: 700, flakes: 110, people: crowd,
-    behind(c, t) {
-      flight(c, t + 9);
+    behind(c, t, trail) {
+      flight(c, t + 9, trail);
       const angle = t * 4;
       paint(c, WHEEL(), { spin: (k) => turn(k, angle, 0, 0), hang: (k) => turn(k, -angle, 0, 0) });
     },
     // to the right of the title; at the end of the game anywhere below it
     rocketRange: [860, 1420], burst: [110, 330, 60, 115], finale: [160, 1440, 260, 440], comet: [120, 900, 20, 170],
+    cheer: [60, 1540, 70, 600], // wherever the cards leave room, also in front of the town
     events: { fireworks: [5, 10, 20], comet: [12, 35, 70], animal: [9, 45, 90], town: [25, 40, 80] },
   },
   phone: {
@@ -447,6 +448,9 @@ export function startScene(canvas, name) {
 
   let watched = [];
   let texts = []; // where the text stands, in the units of the scene
+  let covers = []; // and the cards, which hide what is behind them
+  let cards = [];
+  let trail = 1; // beside a card the flame of the rocket looks like a part of it
   let nextLook = 0;
   const place = (px, py) => {
     const box = canvas.getBoundingClientRect();
@@ -454,13 +458,17 @@ export function startScene(canvas, name) {
   };
   function look() {
     nextLook = t + 0.5; // pages scroll and fonts arrive late
+    const box = (shape) => {
+      const { left, top, right, bottom } = shape.getBoundingClientRect();
+      const [[x0, y0], [x1, y1]] = [place(left, top), place(right, bottom)];
+      return { x0, y0, x1, y1 };
+    };
     texts = watched.map((el) => {
       const range = document.createRange();
       range.selectNodeContents(el);
-      const { left, top, right, bottom } = range.getBoundingClientRect();
-      const [[x0, y0], [x1, y1]] = [place(left, top), place(right, bottom)];
-      return { x0, y0, x1, y1 };
+      return box(range);
     });
+    covers = cards.map(box);
   }
 
   const isClear = ({ x, y, r }) => gapTo(texts, x, y) > r + 15;
@@ -499,17 +507,18 @@ export function startScene(canvas, name) {
     flakes = Array.from({ length: kind.flakes }, (_, i) => ({ x: view.left + Math.random() * w, y: view.top + Math.random() * h, z: between(0.4, 1), turn: Math.random() * 6, star: i % 5 === 0 }));
   }
 
-  const launch = () => {
+  // cheer: a range where the burst must also be clear of the cards, and stands in front of the town.
+  const launch = (cheer) => {
     const [y0, y1, r0, r1] = kind.burst;
-    const [left, right, top, low] = party ? kind.finale : [...kind.rocketRange, y0, y1];
+    const [left, right, top, low] = cheer ?? (party ? kind.finale : [...kind.rocketRange, y0, y1]);
     // A few tries for a spot clear of the text; with none, this one is not launched.
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < (cheer ? 60 : 20); i++) {
       const [x, y, r] = [between(left, right), between(top, low), between(r0, r1)];
-      if (isClear({ x, y, r })) { guests.push(burst(x, y, r, kind.ground - 80)); return; }
+      if (isClear({ x, y, r }) && !(cheer && gapTo(covers, x, y) < r * 0.6)) { guests.push(burst(x, y, r, kind.ground - 80, cheer ? 'slope' : 'sky')); return; }
     }
   };
   const EVENTS = {
-    fireworks() { const n = pick([1, 2, 3, 3]); for (let i = 0; i < n; i++) setTimeout(launch, i * between(280, 520)); },
+    fireworks() { const n = pick([1, 2, 3, 3]); for (let i = 0; i < n; i++) setTimeout(launch, i * between(280, 520), null); },
     comet() { const [x0, x1, y0, y1] = kind.comet; guests.push(comet(between(x0, x1), between(y0, y1))); },
     animal() { last.animal = nextVisitor(last.animal); guests.push(run(last.animal)); },
     town() { last.town = nextVisitor(last.town, Object.keys(TOWN_GUESTS)); guests.push(TOWN_GUESTS[last.town](s)); },
@@ -554,7 +563,7 @@ export function startScene(canvas, name) {
     let i = 0;
     paint(c, drawings.stars, { twinkle: (k) => { k.globalAlpha *= 0.65 + 0.35 * Math.sin(t * 1.3 + i++ * 2.4); } });
     play('sky');
-    kind.behind?.(c, t);
+    kind.behind?.(c, t, trail);
     put(layers.town);
     play('town');
     put(layers.market);
@@ -572,6 +581,7 @@ export function startScene(canvas, name) {
     if (t > nextLook) look();
     for (const one of due) if ((one.left -= dt) < 0) { one.left = between(one.from, one.to); EVENTS[one.event](); }
     if (party && t > nextLaunch) { nextLaunch = t + 0.9; launch(); }
+    trail = Math.min(1, Math.max(0, trail + (covers.length ? -dt : dt) * 3));
     draw(dt);
   }
 
@@ -614,11 +624,12 @@ export function startScene(canvas, name) {
 
   return {
     // Fireworks for a right answer; at the end of the game they do not stop.
-    cheer() { if (!calm.matches) for (let i = 0; i < 4; i++) setTimeout(launch, i * 260); },
+    cheer() { if (!calm.matches) for (let i = 0; i < 5; i++) setTimeout(launch, i * 230, kind.cheer); },
     setParty(on) { party = on; },
-    // Text that stands right on the scene: snow and fireworks leave it readable.
-    keepClear(elements) {
+    // Text that stands right on the scene: snow and fireworks leave it readable. over: cards that would hide a cheer.
+    keepClear(elements, over = []) {
       watched = [...elements];
+      cards = [...over];
       look();
       // Fireworks of the page before go out where the new text stands.
       guests = guests.filter((guest) => !guest.burst || isClear(guest.burst));

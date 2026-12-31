@@ -25,6 +25,8 @@ const nameLines = (name) => {
   const cut = spaces[0] ?? syllables[0] ?? half;
   return `${esc(chars.slice(0, cut).join(''))}${spaces.length || !syllables.length ? '' : '-'}<br>${esc(chars.slice(cut).join(''))}`;
 };
+// The year turns in the middle of the party.
+export const greeting = (now = new Date()) => (now.getFullYear() < 2027 ? 'С наступающим 2027!' : 'С Новым 2027 годом!');
 const seat = (v, id) => v.players.findIndex((p) => p.id === id);
 
 // --- Shared screen ---
@@ -43,7 +45,11 @@ const sign = (i, mark, label) => {
 // Everyone stands in one row on the snow, best score first; colour and hat stay with the seat. Snowmen grow with the score, and show who answers, who got it and who is out.
 function row(v, ticks) {
   const buzzing = ['question', 'guess', 'tie'].includes(v.phase);
-  return `<div class="strip" style="--n:${v.players.length}">${v.players.map((p, i) => ({ ...p, i })).sort((a, b) => b.score - a.score).map((p) => {
+  const sorted = v.players.map((p, i) => ({ ...p, i })).sort((a, b) => b.score - a.score);
+  const first = sorted.findIndex((p) => p.id === v.solvedBy);
+  const nobody = ['answer', 'tieAnswer', 'rate'].includes(v.phase) && !v.solvedBy;
+  // --d: how far from the one who got it, for the wave that runs along the row
+  return `<div class="strip${nobody ? ' shrug' : ''}" style="--n:${v.players.length}">${sorted.map((p, at) => {
     let [state, mood, mark] = ['', '', ticks ? '✓' : p.score];
     // The describer cannot rate, so keeps the score instead of looking late.
     if (v.phase === 'write' || v.phase === 'fill' || (v.phase === 'rate' && p.id !== v.reveal.authorId)) {
@@ -51,13 +57,14 @@ function row(v, ticks) {
     } else if (v.buzzedBy === p.id) [state, mood] = [' lit', 'up'];
     else if (v.solvedBy === p.id) [state, mood] = [' win', 'up'];
     else if ((buzzing && v.out.includes(p.id)) || (v.eligible && !v.eligible.includes(p.id))) [state, mood] = [' dim', 'nap'];
-    return `<div class="o${state}">${snowman(p.i, p.score, mood)}${sign(p.i, mark, v.players.length > 7 ? nameLines(p.name) : esc(p.name))}</div>`;
+    return `<div class="o${state}" data-id="${esc(p.id)}" style="--d:${Math.abs(at - first)}">${snowman(p.i, p.score, mood)}${sign(p.i, mark, v.players.length > 7 ? nameLines(p.name) : esc(p.name))}</div>`;
   }).join('')}</div>`;
 }
 // say: the announcement at the top right
 const top = (v, title, sub, say = '', ticks = false) => `${row(v, ticks)}<div class="hd"><div><h3>${title}</h3><p class="sub">${sub}</p></div><div class="say">${say}</div></div>`;
 const doneOf = (v, total) => `<div class="tag info">Готово: ${v.finished.length} из ${total}</div>`;
-const buzzTag = (v) => (v.buzzedBy ? `<p class="tag who${[...nameOf(v, v.buzzedBy)].length > 8 ? ' long' : ''}">Отвечает <b>${esc(nameOf(v, v.buzzedBy))}</b></p>` : '');
+const buzzTag = (v) => (v.buzzedBy ? `<p class="tag who${[...nameOf(v, v.buzzedBy)].length > 8 ? ' long' : ''}">Отвечает <b>${esc(nameOf(v, v.buzzedBy))}</b></p>`
+  : v.miss ? `<p class="tag">${esc(nameOf(v, v.miss.id))}: мимо!${v.miss.lost ? ` −${v.miss.lost}` : ''}</p>` : '');
 const hintTag = (v) => (v.hint ? `<div class="tag gold">Подсказка: ${esc(v.hint)}</div>` : '');
 const worth = (v) => (v.kind === 'truth' ? 2 : 1); // as in src/game.js
 // The tie-breaker decides first place and adds no point.
@@ -82,8 +89,8 @@ function emojiTask(v, title, sub) {
 }
 
 // What each round is about, shown before it starts. Players read it on the screen, the host on the host page.
-const INTROS = {
-  emoji: { title: 'Эмодзи-шифр', volume: '8 вопросов', rules: [
+export const INTROS = {
+  emoji: { title: 'Эмодзи-шифр', volume: '10 вопросов', rules: [
     'На экране — фильм или мультфильм, зашифрованный в эмодзи.',
     'Знаешь ответ — жми «Знаю!» на телефоне. Кто нажал первым, говорит вслух.',
     'Верно — 1 очко. Ошибка — пропускаешь этот вопрос, а остальные отвечают дальше.',
@@ -137,7 +144,9 @@ function songTask(v) {
   const length = v.task.clip / 1000;
   const card = !v.task.clip ? `<p>${v.task.clip === null ? 'Приготовься слушать' : 'Слушай!'}</p>`
     : `<b>${String(length).replace('.', ',')}</b><p>${{ one: 'секунда', many: 'секунд' }[plural.select(length)] ?? 'секунды'}</p>`;
-  return top(v, 'Угадай песню', sub, buzzTag(v)) + stack('ask', `<div class="card song"><i>♪</i>${card}<i>♫</i></div>`);
+  // One bulb for each length of the clip; none when the host plays the song by hand.
+  const bulbs = v.task.clip === 0 ? '' : `<p class="bulbs" aria-hidden="true">${CLIPS.map((s) => `<span${s <= length ? ' class="on"' : ''}></span>`).join('')}</p>`;
+  return top(v, 'Угадай песню', sub, buzzTag(v)) + stack('ask', `<div class="card song"><i>♪</i>${card}<i>♫</i>${bulbs}</div>`);
 }
 
 function descriptionTask(v) {
@@ -195,9 +204,20 @@ function revealed(v, say) {
   );
 }
 
+// Equal scores share a place; a player who lost the tie-break drops to second.
+const rankIn = (v) => (p) => (v.winners.includes(p.id) ? 0 : Math.max(1, v.players.filter((o) => o.score > p.score).length));
+
+// When each place on the podium opens, in seconds: the third first, a longer wait before the winner.
+function opening(v) {
+  const ranks = [...new Set(v.players.map(rankIn(v)))].filter((r) => r < 3).sort((a, b) => b - a);
+  return Object.fromEntries(ranks.map((r, i) => [r, 0.8 + i * 1.4 + (r ? 0 : 0.8)]));
+}
+// How long phones keep the places to themselves while the shared screen opens them.
+export const finalWait = (v) => opening(v)[0] * 1000;
+
 function final(v) {
-  // Equal scores share a place; a player who lost the tie-break drops to second.
-  const rank = (p) => (v.winners.includes(p.id) ? 0 : Math.max(1, v.players.filter((o) => o.score > p.score).length));
+  const rank = rankIn(v);
+  const opens = opening(v);
   const places = v.players.map((p, i) => ({ ...p, i, rank: rank(p) }))
     .sort((a, b) => a.rank - b.rank || b.score - a.score);
   const title = `${v.winners.length > 1 ? 'Побеждают' : 'Побеждает'} ${names(v, v.winners)}!`;
@@ -207,8 +227,8 @@ function final(v) {
   const all = lead.length > 3;
   const rest = places.slice(lead.length);
   if (v.winners.length === 1) lead.splice(Math.floor(lead.length / 2), 0, lead.shift()); // the winner stands in the middle
-  return `<div class="podium${rest.length ? ' over' : ''}"><h3 class="champion${size}">${esc(title)}</h3><p class="farewell">С наступающим 2027!</p><div class="pod${all ? ' all' : ''}">${
-    lead.map((p) => `<div class="o${p.rank || v.winners.length > 3 ? '' : ' w'}">${snowman(p.i, p.score, p.rank ? '' : 'up')}${sign(p.i, p.score, all ? nameLines(p.name) : esc(p.name))}<em class="step s${p.rank}">${p.rank + 1}</em></div>`).join('')
+  return `<div class="podium${rest.length ? ' over' : ''}" style="--win:${opens[0]}s"><h3 class="champion${size}" data-drum="И ${v.winners.length > 1 ? 'побеждают' : 'побеждает'}…"><span>${esc(title)}</span></h3><p class="farewell">${greeting()}</p><div class="pod${all ? ' all' : ''}">${
+    lead.map((p) => `<div class="o${p.rank || v.winners.length > 3 ? '' : ' w'}" style="--at:${opens[p.rank]}s">${snowman(p.i, p.score, p.rank ? '' : 'up')}${sign(p.i, p.score, all ? nameLines(p.name) : esc(p.name))}<em class="step s${p.rank}">${p.rank + 1}</em></div>`).join('')
   }</div></div>${rest.length ? `<div class="rest strip" style="--n:${rest.length}">${
     rest.map((p) => `<div class="o">${snowman(p.i, p.score)}${sign(p.i, p.score, `<em>${p.rank + 1}.</em> ${nameLines(p.name)}`)}</div>`).join('')}</div>` : ''}`;
 }
@@ -224,7 +244,7 @@ const SCREENS = {
   check: (v) => top(v, '100 к 1', counter(v, 'Кон')) + stack('ask', '<div class="card song">Ведущий проверяет ответы</div>'),
   board: boardScreen,
   places: placesScreen,
-  draw: (v) => `${top(v, 'ИИ рисует…', cycle(v))}<div class="card easel${v.drawing ? ' busy' : ''}">${painting}</div><p class="centre status"><span class="tag">${v.drawing ? 'Снежная мастерская за работой' : 'Картинки готовы!'}</span></p>`,
+  draw: (v) => `${top(v, v.drawing ? 'ИИ рисует…' : 'Картинки готовы!', cycle(v))}<div class="card easel${v.drawing ? ' busy' : ''}">${painting}</div><p class="centre status"><span class="tag">${v.drawing ? 'Снежная мастерская за работой' : 'Сейчас посмотрим, что вышло'}</span></p>`,
   guess: (v) => pictureTask(v, 'Кого описали?', buzzTag(v)),
   rate: (v) => revealed(v, doneOf(v, v.players.length - 1) + verdict(v)),
   // Alone, nobody was there to guess, so there is no verdict.
@@ -235,7 +255,8 @@ const SCREENS = {
   final,
 };
 
-export const screenHtml = (view) => (view.ambient ? '' : SCREENS[view.phase](view));
+// miss: who has just answered wrong, from stage.js.
+export const screenHtml = (view, miss = null) => (view.ambient ? '' : SCREENS[view.phase]({ ...view, miss }));
 
 // --- Phone page ---
 
@@ -335,7 +356,8 @@ const PHONE = {
   rate: rating,
   rated,
   break: (v) => `${header(v)}${bigTitle('Антракт!')}${foot('Не закрывай страницу')}`,
-  final: (v) => `<div class="mine-big">${mySnowman(v, v.me.place === 1 ? 'up' : '')}<p class="ph-name">${esc(v.me.name)}</p></div>${bigTitle(PLACES[v.me.place - 1] ?? `${v.me.place}-е место`)}<p class="ph-score">из ${v.players.length} ${plural.select(v.players.length) === 'one' ? 'игрока' : 'игроков'}<span class="sr-only">, ${points(v.me.score)}</span></p>${foot('С Новым 2027 годом!')}`,
+  // hush: the shared screen is still opening the places
+  final: (v) => (v.hush ? `${header(v)}${bigTitle('Кто победит?')}${foot('Смотри на большой экран')}` : `<div class="mine-big">${mySnowman(v, v.me.place === 1 ? 'up' : '')}<p class="ph-name">${esc(v.me.name)}</p></div>${bigTitle(PLACES[v.me.place - 1] ?? `${v.me.place}-е место`)}<p class="ph-score">из ${v.players.length} ${plural.select(v.players.length) === 'one' ? 'игрока' : 'игроков'}<span class="sr-only">, ${points(v.me.score)}</span></p>${foot(greeting())}`),
 };
 
 export const phoneHtml = (view) => (view.me ? PHONE[view.phase](view) : newcomer(view));

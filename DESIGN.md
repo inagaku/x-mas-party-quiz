@@ -132,14 +132,14 @@ Corners of cards, tags and buttons are square. The buzzer, the moon and the snow
 
 ## Components
 
-- **Snowman.** Radius 7 to 12 units: fast growth at first, then slower, never past 12. *Answering:* arms up, hopping, white frame on the sign. *Got it:* jumps. *Out:* asleep, dimmed, name crossed out. *Waiting:* grey sign with an ellipsis; done is a tick. On the phone it hops when tapped.
+- **Snowman.** Radius 7 to 12 units: fast growth at first, then slower, never past 12. *Answering:* arms up, hopping, white frame on the sign. *Got it:* jumps. *Out:* asleep, dimmed, hat over the eyes, name crossed out. *Waiting:* grey sign with an ellipsis; done is a tick. On the phone it hops when tapped.
 - **Card.** Snow-coloured paper with Scarf Red showing at the right and bottom edges.
 - **Tag.** A short bold sign: green for correct, gold for hints and points, timber for progress. Not a button.
 - **Who answers.** A gold sign at the top right (beside the picture in Round 2 and when guessing) with the name in the largest type that fits.
 - **Answer sign.** Gold with a red four-point star on each side. Appears only when an answer is revealed.
 - **Photo.** A slightly tilted postage stamp.
 - **Buzzer.** A thick round button with a dotted ring. Green with a white rim when live, gold when it is your turn, slate with the reason written on it otherwise. It sinks when pressed.
-- **Podium.** Places one to three on timber steps, however many players share them; everyone else in a smaller row in front.
+- **Podium.** Places one to three on wrapped presents (red, green, blue), however many players share them; everyone else in a smaller row in front.
 - **Answers of «100 к 1».** Slate covers with a number; they open one by one, the best last.
 - **Song chart, host page.** Indigo bars on the low indigo, with a red line where the song is; Play or Pause beside it.
 - **Host buttons.** White with a flat indigo frame; green is Correct, red is Wrong or New game, indigo moves on. The line above the buttons names who buzzed or was judged, with Undo.
@@ -148,7 +148,9 @@ Corners of cards, tags and buttons are square. The buzzer, the moon and the snow
 
 Paper slides and swings: smooth, short, never bouncy. The canvas runs at about 60 frames a second.
 
-People mostly stand and talk, face to face; one group walks at a time. Fireworks go up every 10 to 20 seconds, to the right of the title. Rare: a rabbit, fox, raccoon or hog on skis or a snowboard (45 to 90 seconds), the Berlin bear, a yellow tram or a gust of wind (40 to 80), a small comet (35 to 70). Never the same animal, or the same town guest, twice in a row. A right answer sets off fireworks; in the final they do not stop. Tapping the scene makes fireworks in the sky, a puff on the snow, or a hop from an animal or the bear. The phone is quieter: snow, garland, two friends talking, a comet.
+People mostly stand and talk, face to face; one group walks at a time. Fireworks go up every 10 to 20 seconds, to the right of the title. Rare: a rabbit, fox, raccoon or hog on skis or a snowboard (45 to 90 seconds), the Berlin bear, a yellow tram or a gust of wind (40 to 80), a small comet (35 to 70). Never the same animal, or the same town guest, twice in a row. A right answer sets off fireworks wherever the cards leave room, also in front of the town; in the final they do not stop. Tapping the scene makes fireworks in the sky, a puff on the snow, or a hop from an animal or the bear. The phone is quieter: snow, garland, two friends talking, a comet.
+
+**Reactions on the TV** (`public/stage.js`). *Wrong:* a snowball flies in for 0.38 s, then the sign says who missed and what it cost; a newer view never waits for it. *Right:* the winner jumps and a wave runs along the row. *Nobody:* all shrug. *Overtaking:* snowmen slide past each other, whoever moves up hops. *Song:* they dance only while sound is really playing. *Final:* third, second, then the winner after a longer wait; phones that saw the last question wait for it too.
 
 With reduced motion the scene is a still picture and all CSS loops stop.
 

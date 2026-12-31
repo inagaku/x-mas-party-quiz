@@ -94,7 +94,7 @@ const post = (x, y) => `<path d="M${x + 3} ${y}V722" stroke="${INK}" stroke-widt
 const pool = (x, y, rx) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${rx * 0.13}" fill="#ffe0ac"/>`;
 const row = (houses) => houses.map((q) => house(...q)).join('');
 
-export const rocket = `<path d="M-60 0Q-190 14 -330 2Q-190 -14 -60 0" fill="${GOLD}"/><path d="M-60 0Q-140 7 -220 0Q-140 -7 -60 0" fill="${SNOW}"/>
+export const rocket = `<g class="trail"><path d="M-60 0Q-190 14 -330 2Q-190 -14 -60 0" fill="${GOLD}"/><path d="M-60 0Q-140 7 -220 0Q-140 -7 -60 0" fill="${SNOW}"/></g>
 <path d="M-66 -34L-20 -14V14L-66 34L-50 0z" fill="${RED}"/>${off('<path d="M-56 -14Q20 -40 92 0Q20 40 -56 14z"/>', GOLD, SNOW)}<path d="M58 -14.5Q78 -9 92 0Q78 9 58 14.5z" fill="${RED}"/>
 <text x="-42" y="8" font-family="Futura,'Century Gothic',Nunito,sans-serif" font-weight="800" font-size="24" fill="${SKY[0]}">2027</text>${dot(38, 0, 10, SKY[0])}${dot(35, -3, 3, SNOW)}`;
 

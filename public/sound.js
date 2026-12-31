@@ -12,7 +12,7 @@ export function cue(view, last, reconnected = false) {
   return { key, action: reconnected ? 'stop' : 'play' };
 }
 
-export function startSound({ button, onError }) {
+export function startSound({ button, onError, onPlay = () => {} }) {
   const audio = new AudioContext();
   const loaded = new Map(); // song id -> promise of its sound
   let last;
@@ -36,12 +36,15 @@ export function startSound({ button, onError }) {
     source.connect(gain).connect(audio.destination);
     source.start(now, from, length);
     playing = source;
+    source.onended = () => { if (playing === source) onPlay(false); };
+    onPlay(true);
   }
 
   function stop() {
     request += 1;
     playing?.stop();
     playing = null;
+    onPlay(false);
   }
 
   function load(id) {

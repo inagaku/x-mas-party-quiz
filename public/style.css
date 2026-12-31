@@ -50,12 +50,15 @@ body.screen{height:100vh;height:100dvh;overflow:hidden;display:grid;place-items:
 /* as large as the longest line allows: people read this from the sofa */
 .board span{display:block;font-weight:800;font-size:clamp(1.2cqw,(min(13cqw,94cqw/var(--n,7)) - 1.4cqw)/(var(--len)*.66),2.1cqw);line-height:1.08}
 .strip:has(br) .board span{min-height:3.5cqw}
-.strip .board span:has(br){font-size:clamp(1.2cqw,(min(13cqw,94cqw/var(--n)) - 1.4cqw)/(var(--len)*.66),1.62cqw)}
+.strip .board span:has(br){font-size:clamp(1.2cqw,(min(13cqw,94cqw/var(--n)) - 1.4cqw)/(var(--len)*.58),1.62cqw)}
 .board em{font-style:normal}
 .wait .board{background:var(--slate);color:#fff}
 .dim .board{background:#454c78;color:#dfe6ff}
 .dim .board span{text-decoration:line-through}
 .dim .snowman{filter:brightness(.72)}
+/* the hat has slipped over the eyes */
+.dim .hat{transform:translateY(2.2px) rotate(-7deg);transform-box:fill-box;transform-origin:50% 100%}
+.snowball{position:absolute;left:50%;top:.6cqw;width:2.4cqw;height:2.4cqw;margin-left:-1.2cqw;border-radius:50%;background:#fff;box-shadow:inset -.5cqw -.3cqw 0 var(--shade)}
 .dim:before{content:"z";position:absolute;left:68%;top:-1.4cqw;font:700 2.4cqw/1 var(--display);color:#fff;text-shadow:var(--px) var(--px) 0 var(--ink)}
 .lit .board,.win .board,.pod .w .board{box-shadow:0 0 0 calc(1.2*var(--px)) #fff,0 0 0 calc(2.2*var(--px)) var(--ink)}
 
@@ -126,6 +129,9 @@ body.screen{height:100vh;height:100dvh;overflow:hidden;display:grid;place-items:
 .song{height:18cqw;display:flex;align-items:center;justify-content:center;gap:2.4cqw;font-size:4.6cqw;font-weight:900}
 .song b{font:700 12cqw/1 var(--display);color:var(--red);font-variant-numeric:tabular-nums}
 .song i{font-style:normal;font-size:8cqw;line-height:1;color:var(--blue)}
+.bulbs{position:absolute;left:0;right:0;bottom:1.2cqw;display:flex;justify-content:center;gap:1.4cqw}
+.bulbs span{width:1.5cqw;height:1.5cqw;border-radius:50%;background:var(--shade)}
+.bulbs .on{background:var(--gold);box-shadow:0 0 0 .25cqw var(--ink)}
 .song-over{top:17cqw}
 #silent{--px:.2604cqw;position:absolute;left:8cqw;top:33cqw}
 #sound{--px:.2604cqw;position:absolute;right:8cqw;top:33cqw;z-index:2;background:var(--gold);color:var(--ink);border:0;box-shadow:calc(1.6*var(--px)) calc(1.4*var(--px)) 0 var(--ink);font:900 2.4cqw/1.2 Nunito,sans-serif;padding:1cqw 2.4cqw 1.2cqw;cursor:pointer}
@@ -161,10 +167,11 @@ body.screen{height:100vh;height:100dvh;overflow:hidden;display:grid;place-items:
 /* final: the podium stands on the snow behind the row of the others, so its steps reach lower */
 .podium{position:absolute;inset:2.2cqw 3cqw .9cqw;text-align:center;display:flex;flex-direction:column}
 .podium.over{bottom:11.4cqw}
-#view .champion{white-space:normal;text-wrap:balance;font-size:6.6cqw}
-#view .champion.long{font-size:5.4cqw}
-#view .champion.longer{font-size:4.2cqw}
-#view .champion.longest{font-size:3.2cqw}
+/* the moon begins 34cqw from the middle: white letters stay off it */
+#view .champion{position:relative;align-self:center;max-width:67cqw;white-space:normal;text-wrap:balance;font-size:6.6cqw}
+#view .champion.long{font-size:4.6cqw}
+#view .champion.longer{font-size:3.6cqw}
+#view .champion.longest{font-size:3cqw}
 #view .champion.huge{font-size:2.4cqw}
 .farewell{font-size:2.3cqw;font-weight:800;color:#ffe2a8;text-shadow:var(--px) var(--px) 0 var(--ink)}
 .pod{margin-top:auto;display:flex;justify-content:center;align-items:flex-end;gap:1.2cqw}
@@ -174,8 +181,10 @@ body.screen{height:100vh;height:100dvh;overflow:hidden;display:grid;place-items:
 .pod .board{margin-top:-1.4cqw;min-width:11cqw}
 .pod .board b{font-size:3.6cqw}
 .pod .board span{font-size:1.9cqw}
-.step{display:block;width:100%;margin-top:.8cqw;background:var(--wood);color:#ffe2a8;font:700 2.4cqw/1 var(--display)}
-.step{height:2.6cqw}.step.s0{height:5.2cqw;padding-top:.9cqw;font-size:3.4cqw;background:#a4623a}.step.s1{height:3.6cqw;padding-top:.4cqw}
+/* each place stands on a wrapped present */
+.step{--paper:var(--blue);--ribbon:var(--snow);display:block;width:100%;margin-top:.8cqw;background:linear-gradient(90deg,#0000 15%,var(--ribbon) 0 22%,#0000 0 78%,var(--ribbon) 0 85%,#0000 0) var(--paper);box-shadow:var(--px) 0 0 var(--ink);color:#fff;font:700 2.4cqw/1 var(--display)}
+.step{height:2.6cqw}.step.s0{height:5.2cqw;padding-top:.9cqw;font-size:3.4cqw;--paper:var(--red);--ribbon:var(--gold)}.step.s1{--paper:var(--green);height:3.6cqw;padding-top:.4cqw}
+.over .step{border-top:1cqw solid color-mix(in srgb,var(--paper),var(--ink) 30%);background-origin:border-box}
 .over .step.s0{height:11.2cqw}.over .step.s1{height:9.6cqw}.over .step{height:8.6cqw}
 .pod.all{gap:.3cqw}
 .pod.all .o{width:min(18cqw,94cqw/4);flex:0 1 auto;min-width:0}
@@ -264,12 +273,19 @@ textarea.box::placeholder{color:#5a6088;opacity:1}
 
 /* Paper slides and swings */
 @media (prefers-reduced-motion:no-preference){
-  .eyes{animation:blink 4.6s infinite}
-  .o:nth-child(3n) .eyes{animation-delay:-1.7s}
-  .o:nth-child(3n+1) .eyes{animation-delay:-3.1s}
+  .eyes{animation:blink 4.6s var(--b,0s) infinite}
   .lit .arms,.w .arms{animation:wave .5s ease-in-out infinite alternate}
   .lit .snowman{animation:hop .8s ease-in-out infinite}
   .win .snowman,.w .snowman{animation:jump .7s ease-out 4}
+  .fresh .strip:has(.win) .o:not(.win) .snowman{animation:cheer .5s ease-out calc(.3s + var(--d)*.07s)}
+  .fresh .shrug .arms{animation:shrug .45s ease-in-out .3s 2}
+  .playing .o:not(.win) .snowman{animation:dance .48s ease-in-out infinite alternate}
+  .playing .o:nth-child(even):not(.win) .snowman{animation-direction:alternate-reverse}
+  /* the final opens place by place; the page itself always holds everything */
+  .fresh .pod .snowman,.fresh .pod .board{animation:rise .45s cubic-bezier(.2,.9,.3,1) var(--at) backwards}
+  .fresh .pod .w .snowman{animation:rise .45s cubic-bezier(.2,.9,.3,1) var(--at) backwards,jump .7s ease-out calc(var(--at) + .5s) 4}
+  .fresh .champion span{animation:rise .45s cubic-bezier(.2,.9,.3,1) var(--win) backwards}
+  .fresh .champion:before{content:attr(data-drum);position:absolute;inset:0;white-space:nowrap;display:grid;place-items:center;visibility:hidden;animation:drum var(--win) step-end}
   .hop .snowman{animation:jump .5s ease-out}
   .dim:before{animation:doze 2.4s linear infinite}
   .fresh .stack>*,.fresh .stamp,.fresh .qr,.fresh .timer,.fresh .easel{animation:drop .32s cubic-bezier(.2,.9,.3,1) backwards}
@@ -285,6 +301,11 @@ textarea.box::placeholder{color:#5a6088;opacity:1}
 @keyframes wave{from{transform:none}to{transform:translateY(calc(-3px))}}
 @keyframes hop{50%{transform:translateY(calc(-2*var(--px)))}}
 @keyframes jump{40%{transform:translateY(calc(-9*var(--px)))}}
+@keyframes cheer{45%{transform:translateY(calc(-5*var(--px)))}}
+@keyframes shrug{50%{transform:translateY(-4px)}}
+@keyframes dance{from{transform:rotate(-8deg)}to{transform:rotate(8deg) translateY(calc(-1.5*var(--px)))}}
+@keyframes rise{from{translate:0 5cqw;opacity:0}}
+@keyframes drum{from{visibility:visible}}
 @keyframes doze{from{transform:none;opacity:1}to{transform:translate(1cqw,-2cqw);opacity:0}}
 @keyframes drop{from{translate:0 -2cqw}}
 @keyframes open{to{transform:scaleY(0)}}
