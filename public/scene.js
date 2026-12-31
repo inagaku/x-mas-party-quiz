@@ -6,7 +6,7 @@ import { bear, NAMES as ANIMALS, rider } from './animals.js';
 import { CAFES, PHONE, rocket, tram, TV, wheel } from './market.js';
 import { cafe, COUNT, person } from './people.js';
 
-const FRAME_MS = 30; // at most about 30 frames a second
+const FRAME_MS = 10; // every frame of a 60 Hz screen, every second one at 120 Hz: phones play on battery all evening
 const BRIGHT = ['#ffc145', '#ff5d6c', '#7fe0b0', '#8fb8ff', '#fff'];
 const between = (a, b) => a + Math.random() * (b - a);
 const pick = (items) => items[Math.floor(Math.random() * items.length)];
@@ -15,6 +15,9 @@ const pick = (items) => items[Math.floor(Math.random() * items.length)];
 export function nextVisitor(previous, names = ANIMALS) {
   return pick(names.filter((name) => name !== previous));
 }
+
+// How far a point is from the nearest of the boxes; 0 inside one, Infinity without any.
+export const gapTo = (boxes, x, y) => Math.min(Infinity, ...boxes.map((b) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.y0 - y, 0, y - b.y1))));
 
 // --- SVG markup on a canvas ---
 
@@ -156,7 +159,7 @@ function burst(x, y, r, from) {
   const colours = [pick(BRIGHT), pick(BRIGHT)];
   let age = from ? 0 : 0.8;
   return {
-    layer: 'sky',
+    layer: 'sky', burst: { x, y, r },
     play(c, dt) {
       age += dt;
       if (age < 0.8) {
@@ -442,6 +445,26 @@ export function startScene(canvas, name) {
   let party = false;
   let nextLaunch = 0;
 
+  let watched = [];
+  let texts = []; // where the text stands, in the units of the scene
+  let nextLook = 0;
+  const place = (px, py) => {
+    const box = canvas.getBoundingClientRect();
+    return [view.left + ((px - box.left) / box.width) * (view.right - view.left), view.top + ((py - box.top) / box.height) * (view.bottom - view.top)];
+  };
+  function look() {
+    nextLook = t + 0.5; // pages scroll and fonts arrive late
+    texts = watched.map((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const { left, top, right, bottom } = range.getBoundingClientRect();
+      const [[x0, y0], [x1, y1]] = [place(left, top), place(right, bottom)];
+      return { x0, y0, x1, y1 };
+    });
+  }
+
+  const isClear = ({ x, y, r }) => gapTo(texts, x, y) > r + 15;
+
   const world = (k) => k.setTransform(view.k, 0, 0, view.k, -view.left * view.k, -view.top * view.k);
   // Only a layer's own band of the picture is kept, from y0 down to y1.
   function layer(drawing, y0 = view.top, y1 = view.bottom) {
@@ -479,7 +502,11 @@ export function startScene(canvas, name) {
   const launch = () => {
     const [y0, y1, r0, r1] = kind.burst;
     const [left, right, top, low] = party ? kind.finale : [...kind.rocketRange, y0, y1];
-    guests.push(burst(between(left, right), between(top, low), between(r0, r1), kind.ground - 80));
+    // A few tries for a spot clear of the text; with none, this one is not launched.
+    for (let i = 0; i < 20; i++) {
+      const [x, y, r] = [between(left, right), between(top, low), between(r0, r1)];
+      if (isClear({ x, y, r })) { guests.push(burst(x, y, r, kind.ground - 80)); return; }
+    }
   };
   const EVENTS = {
     fireworks() { const n = pick([1, 2, 3, 3]); for (let i = 0; i < n; i++) setTimeout(launch, i * between(280, 520)); },
@@ -500,7 +527,10 @@ export function startScene(canvas, name) {
       f.x += (Math.sin(f.turn * 0.7) * 9 + s.wind * f.z) * dt;
       if (f.y > view.bottom + 12) f.y -= h + 24;
       f.x = view.left + ((f.x - view.left + w) % w);
+      const gap = gapTo(texts, f.x, f.y);
+      if (gap < 6) continue; // white flakes beside white letters read as commas and dots
       c.save();
+      c.globalAlpha = Math.min(1, (gap - 6) / 20);
       c.translate(f.x, f.y);
       c.scale(f.z, f.z);
       c.beginPath();
@@ -539,6 +569,7 @@ export function startScene(canvas, name) {
 
   function step(dt) {
     t += dt;
+    if (t > nextLook) look();
     for (const one of due) if ((one.left -= dt) < 0) { one.left = between(one.from, one.to); EVENTS[one.event](); }
     if (party && t > nextLaunch) { nextLaunch = t + 0.9; launch(); }
     draw(dt);
@@ -574,9 +605,7 @@ export function startScene(canvas, name) {
   // A tap on the scenery: fireworks in the sky, a puff of snow on the ground, a hop from a guest.
   document.addEventListener('pointerdown', (event) => {
     if (calm.matches || event.target.closest('button,input,textarea,label,.card')) return;
-    const box = canvas.getBoundingClientRect();
-    const x = view.left + ((event.clientX - box.left) / box.width) * (view.right - view.left);
-    const y = view.top + ((event.clientY - box.top) / box.height) * (view.bottom - view.top);
+    const [x, y] = place(event.clientX, event.clientY);
     const guest = guests.find((one) => one.tap && Math.hypot(one.x - x, one.y - y) < 70);
     if (guest) guest.tap();
     else if (y < kind.ground) guests.push(burst(x, y, between(kind.burst[2], kind.burst[3])));
@@ -587,5 +616,13 @@ export function startScene(canvas, name) {
     // Fireworks for a right answer; at the end of the game they do not stop.
     cheer() { if (!calm.matches) for (let i = 0; i < 4; i++) setTimeout(launch, i * 260); },
     setParty(on) { party = on; },
+    // Text that stands right on the scene: snow and fireworks leave it readable.
+    keepClear(elements) {
+      watched = [...elements];
+      look();
+      // Fireworks of the page before go out where the new text stands.
+      guests = guests.filter((guest) => !guest.burst || isClear(guest.burst));
+      if (calm.matches) draw(0);
+    },
   };
 }

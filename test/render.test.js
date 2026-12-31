@@ -89,6 +89,22 @@ test('every player stands in one row; the snowman shows who answers, who got it 
   assert.equal(count(html('answer', { players: crowdOf(12), solvedBy: 'p3' }), /class="o win"/g), 1);
 });
 
+test('the row goes from the highest score to the lowest; equal scores keep join order, looks stay with the player', () => {
+  const players = crowdOf(4).map((p, i) => ({ ...p, score: [2, 7, 2, 9][i] }));
+  const out = html('question', { players });
+  assert.deepEqual([...out.matchAll(/<span>Игрок (\d)/g)].map((m) => m[1]), ['3', '1', '0', '2']);
+  assert.ok(out.indexOf(snowman(3, 9)) < out.indexOf(snowman(1, 7)) && out.includes(snowman(1, 7)));
+});
+
+test('Truth or AI shows its own points', () => {
+  const answer = { invented: 0, note: '' };
+  const truth = { round: 4, task: { statements: ['а', 'б', 'в'] }, answer };
+  assert.ok(html('answer', { ...truth, solvedBy: 'b' }).includes('Верно: Миша, +2'));
+  assert.ok(phone('answer', {}, { ...truth, solvedBy: 'b' }).includes('Верно! +2'));
+  const bar = host('question', { ...truth, buzzedBy: 'b' });
+  assert.ok(bar.includes('Correct, +2') && bar.includes('Wrong, −1'));
+});
+
 test('snowmen grow with the score, within limits, and all twelve look different', () => {
   const sizes = [-3, 0, 1, 3, 6, 12, 25, 60, 500].map(snowmanRadius);
   assert.deepEqual(sizes, [...sizes].sort((a, b) => a - b));
@@ -141,7 +157,7 @@ test('round 3 names the real number of cycles', () => {
 
 test('buzz tag, hint and verdict appear only when they apply', () => {
   assert.ok(!html('question').includes('Отвечает'));
-  assert.ok(html('question', { buzzedBy: 'b', hint: 'Подумай' }).includes('Отвечает Миша'));
+  for (const phase of ['question', 'guess', 'tie']) assert.ok(html(phase, { buzzedBy: 'b' }).includes('Отвечает <b>Миша</b>'), phase);
   assert.ok(html('question', { hint: 'Подумай' }).includes('Подсказка: Подумай'));
   assert.ok(html('answer').includes('Никто не угадал'));
   assert.ok(html('answer', { solvedBy: 'b' }).includes('Верно: Миша, +1'));
@@ -152,6 +168,9 @@ test('round numbers and the break follow the number of rounds', () => {
   assert.ok(html('intro', { kind: 'truth', round: 6, rounds: 7 }).includes('Раунд 7 из 7'));
   assert.ok(html('break', { round: 2, rounds: 7 }).includes('Впереди ещё четыре раунда'));
   assert.ok(html('break', { round: 2, rounds: 6 }).includes('Впереди ещё три раунда'));
+  assert.ok(html('break', { round: 0, rounds: 2 }).includes('Впереди ещё один раунд<'));
+  assert.ok(html('break', { round: 0, rounds: 7 }).includes('Впереди ещё шесть раундов'));
+  assert.ok(html('draw', { round: 0, kind: 'describe', cycles: 2 }).includes('Раунд 1. Круг 1 из 2'));
 });
 
 test('round 5 marks the invented statement and shows the note', () => {
@@ -175,6 +194,24 @@ test('the writing countdown is marked for the browser to run', () => {
 
 test('rated shows the points earned', () => {
   assert.ok(html('rated', { players: [{ id: 'a', name: 'Аня', score: 7 }] }).includes('Аня: +4 очка'));
+});
+
+test('final: everyone who shares second or third place stands on the podium, the winner in the middle', () => {
+  const players = crowdOf(6).map((p, i) => ({ ...p, score: [19, 16, 14, 14, 14, 13][i] }));
+  const [pod, rest] = html('final', { players, winners: ['p0'] }).split('class="rest ');
+  assert.deepEqual([...pod.matchAll(/class="step s(\d)"/g)].map((m) => m[1]), ['1', '2', '0', '2', '2']);
+  assert.equal(count(pod, /class="o w"/g), 1);
+  assert.equal(count(rest, /class="px snowman"/g), 1);
+});
+
+test('a long word breaks with a hyphen before a syllable, two words at the space', () => {
+  const label = (name) => html('question', { players: crowdOf(12).map((p, i) => (i ? p : { ...p, name, score: 99 })) }).match(/<span>(.*?)<\/span>/)[1];
+  assert.equal(label('Константин'), 'Конс-<br>тантин');
+  assert.equal(label('Александра'), 'Алек-<br>сандра');
+  assert.equal(label('Анна Мария'), 'Анна<br> Мария');
+  assert.equal(label('12345678'), '1234<br>5678');
+  assert.equal(label('Дмитрий'), 'Дмит-<br>рий');
+  assert.equal(label('Михаил'), 'Михаил');
 });
 
 test('final names one winner or several', () => {
@@ -303,6 +340,7 @@ test('alone in Round 3 nothing says that nobody guessed', () => {
 
 // --- Host ---
 
+const PLAN = ['emoji', 'humans', 'describe', 'break', 'songs', 'descriptions', 'feud', 'truth'].map((kind) => ({ kind, on: true, available: true }));
 const ENTRIES = [
   { playerId: 'a', character: 'Карлсон', text: 'живёт на <крыше>', status: 'ready', points: null, submitted: true },
   { playerId: 'b', character: 'Шрек', text: 'зелёный великан', status: 'failed', points: null, submitted: true },
@@ -310,7 +348,7 @@ const ENTRIES = [
 const host = (phase, extra = {}) => hostHtml(named({
   ...base, ...SAMPLES[phase], role: 'host', phase, buzzedBy: null, eligible: null,
   phoneUrl: 'http://192.0.2.1:3000/', hintShown: false, entries: null, elapsedMs: 0, next: null,
-  setup: { chosen: null, suggested: 3, max: 3, value: 3, characters: 30, ignoredSongs: [] }, ...extra,
+  setup: { chosen: null, suggested: 3, max: 3, value: 3, characters: 30, plan: PLAN, ignoredSongs: [] }, ...extra,
 }));
 const has = (out, type) => out.includes(`data-act="${type}"`);
 
@@ -337,6 +375,14 @@ test('host: Correct and Wrong only when someone has buzzed', () => {
     assert.match(out, /data-act="correct" data-step="1" data-player="b"/);
     assert.ok(has(out, 'wrong') && has(out, 'reveal'), phase);
   }
+});
+
+test('host: the bar names who buzzed and who was judged, and offers undo', () => {
+  const now = (out) => out.match(/<div class="now">(.*?)<\/div>/)[1];
+  assert.ok(now(host('question', { buzzedBy: 'b' })).includes('Миша buzzed first'));
+  assert.ok(now(host('question')).includes('Nobody has buzzed') && !has(host('question'), 'undo'));
+  assert.ok(now(host('rate', { solvedBy: 'b' })).includes('Correct: Миша'));
+  assert.match(now(host('question', { undo: { type: 'wrong', playerId: 'b' } })), /data-act="undo" data-step="1">Undo: Миша wrong</);
 });
 
 test('host: Show hint only when the question has one', () => {
@@ -366,7 +412,7 @@ test('host: every description is visible in Round 3', () => {
 });
 
 test('host lobby: cycle buttons, pictures, cost and why a number is off', () => {
-  const setup = (players, extra) => host('lobby', { players: crowdOf(players), setup: { chosen: null, suggested: 1, max: 2, value: 1, characters: 30, ignoredSongs: [], ...extra } });
+  const setup = (players, extra) => host('lobby', { players: crowdOf(players), setup: { chosen: null, suggested: 1, max: 2, value: 1, characters: 30, plan: PLAN, ignoredSongs: [], ...extra } });
   const out = setup(12);
   assert.ok(out.includes('12 of 12') && out.includes('<b>12 pictures</b>, about $0.36'));
   assert.match(out, /data-value="1" aria-pressed="true"/);
@@ -374,6 +420,25 @@ test('host lobby: cycle buttons, pictures, cost and why a number is off', () => 
   assert.ok(out.includes('Suggested for 12 players. 3 cycles need 36 characters; the list has 30.'));
   assert.ok(setup(7, { chosen: 1, suggested: 2, max: 3 }).includes('Your choice. Suggested: 2'));
   assert.ok(setup(11, { chosen: 3, max: 2, value: 2 }).includes('Lowered from 3 to 2: 3 cycles need 33 characters'));
+});
+
+test('host lobby: rounds that are off lose their number, and the last one cannot be turned off', () => {
+  const lobbyWith = (change) => host('lobby', { setup: { chosen: null, suggested: 3, max: 3, value: 3, characters: 30, ignoredSongs: [], plan: PLAN.map(change) } });
+  const all = lobbyWith((r) => r);
+  assert.ok(all.includes('1. Emoji Cipher') && all.includes('7. Truth or AI') && has(all, 'setCycles'));
+  assert.ok(all.includes('• Break</span>') && all.includes('4. Guess the Song'), 'the break takes no number');
+  assert.match(all, /data-act="moveRound" data-delta="-1" data-kind="emoji"[^>]* disabled/);
+  assert.match(all, /data-act="moveRound" data-delta="1" data-kind="truth"[^>]* disabled/);
+  const some = lobbyWith((r) => ({ ...r, on: r.kind !== 'describe', available: r.kind !== 'songs' }));
+  assert.ok(some.includes('– Describe It to the AI') && some.includes('– Guess the Song (no songs)') && some.includes('3. Funny Descriptions'));
+  assert.ok(!has(some, 'setCycles'));
+  assert.match(some, /data-act="toggleRound" data-kind="songs" aria-pressed="false"[^>]* disabled>Off</);
+  assert.ok(lobbyWith((r) => ({ ...r, on: r.kind !== 'break' })).includes('– Break</span>'));
+  const one = lobbyWith((r) => ({ ...r, on: r.kind === 'truth' || r.kind === 'break' }));
+  assert.ok(one.includes('– Break (skipped'));
+  assert.doesNotMatch(one, /data-act="toggleRound" data-kind="break"[^>]* disabled/);
+  assert.match(one, /data-act="toggleRound" data-kind="truth"[^>]* disabled/);
+  assert.doesNotMatch(one, /data-act="toggleRound" data-kind="emoji"[^>]* disabled/);
 });
 
 test('host: failed pictures come first while drawing', () => {
@@ -461,7 +526,7 @@ test('host: the play buttons follow the clip', () => {
 });
 
 test('host lobby: the songs found, and the files left out', () => {
-  const setup = { chosen: null, suggested: 3, max: 3, value: 3, characters: 30, ignoredSongs: ['<x>.jpg'] };
+  const setup = { chosen: null, suggested: 3, max: 3, value: 3, characters: 30, plan: PLAN, ignoredSongs: ['<x>.jpg'] };
   const out = host('lobby', { songs: 8, setup });
   assert.ok(out.includes('Songs: <b>8</b>') && out.includes('&lt;x&gt;.jpg'));
   assert.ok(host('lobby', { songs: 0 }).includes('No songs: the round will be skipped'));

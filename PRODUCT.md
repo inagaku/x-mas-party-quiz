@@ -24,15 +24,15 @@ The players write the game's best material: each describes a secret character, a
 ## Operating Context
 
 - Three surfaces run at once: the **shared screen** on the TV (`/screen`), one **phone** page per player, and the **host** page on the host's phone (private link).
-- Everyone is on the same home Wi-Fi. Only the AI pictures in Round 3 need the internet.
+- Everyone is on the same home Wi-Fi. Only the AI pictures in Describe It to the AI need the internet.
 - Players answer aloud; the phone only settles who was first. The host judges Correct or Wrong.
-- The host controls the pace. A break follows Round 3.
+- The host controls the pace. One break comes between two rounds, after Describe It to the AI unless the host moves it or turns it off before Start.
 - Phones lock, lose Wi-Fi, reload and get swapped in the middle of a game.
 - Setup, party checklist and troubleshooting are in `README.md`.
 
 ## Capabilities and Constraints
 
-Rounds:
+Rounds, in the usual order (before Start the host can reorder them or turn some off):
 
 1. Emoji Cipher: guess the film.
 2. Characters as Humans: guess the character in the picture.
@@ -40,11 +40,11 @@ Rounds:
 4. Guess the Song: clips from 0.5 to 15 seconds, guessed with the buzzer. Left out when the song folder is empty.
 5. Funny Descriptions: guess the film.
 6. «100 к 1»: three timed forms of five questions; popular answers are worth more, and the first five places get 5 to 1 points.
-7. Truth or AI: find the invented statement.
+7. Truth or AI: find the invented statement; right gives 2 points, wrong takes 1 away, never below 0.
 
 A tie for first place opens a tie-breaker for the tied players only.
 
-1 to 12 players. Before Start the host sets the number of Round 3 cycles (1 to 3; suggested 3 for 1–4 players, 2 for 5–8, 1 for 9–12). With one player, Round 3 skips guessing and rating, and each picture gives 3 points.
+1 to 12 players. Before Start the host sets the number of cycles in Describe It to the AI (1 to 3; suggested 3 for 1–4 players, 2 for 5–8, 1 for 9–12). With one player, that round skips guessing and rating, and each picture gives 3 points.
 
 Durable constraints:
 

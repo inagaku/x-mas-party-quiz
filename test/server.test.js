@@ -162,7 +162,7 @@ test('phone cookie: server-made token, same player after reconnecting', async ()
 
   const again = await act(app, 'phone', { type: 'join', name: 'Боря' }, { cookie });
   assert.equal(again.status, 409);
-  assert.equal((await again.json()).message, 'Вы уже в игре');
+  assert.equal((await again.json()).message, 'Ты уже в игре');
 });
 
 test('claim takes a freed seat and sets a new cookie', async () => {
@@ -507,6 +507,19 @@ test('the host can set the cycles; a phone cannot', async () => {
   assert.equal((await view(again, 'host', hostCookie)).setup.value, 1);
 });
 
+test('the host can arrange the rounds; a phone cannot, and a restart keeps them', async () => {
+  const app = await start();
+  const phone = await join(app, 'Аня');
+  assert.equal((await act(app, 'phone', { type: 'toggleRound', kind: 'emoji' }, { cookie: phone })).status, 403);
+  await host(app, 'toggleRound', { kind: 'emoji' });
+  await host(app, 'moveRound', { kind: 'truth', delta: -1 });
+  await stop(app);
+  const again = await start({ dataDir: app.dataDir });
+  const { plan } = (await view(again, 'host', hostCookie)).setup;
+  assert.deepEqual(plan.map((r) => r.kind), ['emoji', 'humans', 'describe', 'break', 'songs', 'descriptions', 'truth', 'feud']);
+  assert.deepEqual(plan.filter((r) => !r.on).map((r) => r.kind), ['emoji']);
+});
+
 test('a save from before cycles could be chosen still opens', async () => {
   const app = await start();
   const phones = await toWriting(app);
@@ -690,7 +703,7 @@ test('a restart keeps the form, gives the full time again, and keeps the sorting
   const again = await start({ tasks: { ...tasks, feud }, dataDir: app.dataDir });
   const [first, second] = [await view(again, 'phone', phones[0]), await view(again, 'phone', phones[1])];
   assert.deepEqual([first.me.submitted, second.me.submitted, second.me.texts], [true, false, texts]);
-  assert.ok(second.msLeft > 50000, String(second.msLeft));
+  assert.ok(second.msLeft > 25000, String(second.msLeft));
   await fill(again, phones[1], true);
   const { form } = await view(again, 'host', hostCookie);
   await host(again, 'sortAnswer', { group: form[0].groups[0].index, value: 1 });

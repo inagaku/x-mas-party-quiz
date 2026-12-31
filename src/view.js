@@ -1,6 +1,6 @@
 // What each role may see. Every view is built from a list of fields, never by copying state.
 import {
-  ANSWER_MS, BUZZING, CLIPS, CYCLES, cycleChoice, FILL_MS, freeCharacters, itemsIn, roundName, UNFINISHED, waitsForClip, winners,
+  ANSWER_MS, breakNext, BUZZING, CLIPS, CYCLES, cycleChoice, FILL_MS, freeCharacters, itemsIn, plannedRounds, roundName, roundPlan, undoable, UNFINISHED, waitsForClip, winners,
 } from './game.js';
 import { groupOf } from './feud.js';
 import { songOf } from './songs.js';
@@ -67,7 +67,7 @@ function song(s) {
 
 // How many songs are still to come or being played; 0 means the TV needs no sound.
 function songCount(s, ctx) {
-  if (s.phase === 'lobby') return ctx.songs?.length ?? 0;
+  if (s.phase === 'lobby') return plannedRounds(s, ctx).includes('songs') ? ctx.songs.length : 0;
   return s.songs && s.round <= s.rounds.indexOf('songs') ? s.songs.order.length : 0;
 }
 
@@ -112,8 +112,16 @@ function form(s, ctx) {
 
 // Label for the Next button, or null when the rules would refuse it.
 function nextLabel(s, ctx) {
-  const afterCycle = () => (s.r3.cycle + 1 < (s.r3.cycles ?? CYCLES) ? `Start cycle ${s.r3.cycle + 2}: writing` : 'Break');
-  const nextRound = `Round ${s.round + 2}: ${ROUND_NAMES[s.rounds?.[s.round + 1]]}`;
+  const isLast = s.round + 1 >= (s.rounds?.length ?? 0);
+  const nextRound = () => {
+    if (breakNext(s)) return 'Break';
+    if (!isLast) return `Round ${s.round + 2}: ${ROUND_NAMES[s.rounds[s.round + 1]]}`;
+    return winners(s).length > 1 ? 'Tie-breaker' : 'Final';
+  };
+  const afterCycle = () => {
+    if (s.r3.cycle + 1 < (s.r3.cycles ?? CYCLES)) return `Start cycle ${s.r3.cycle + 2}: writing`;
+    return nextRound();
+  };
   const startHeat = (n) => `Start heat ${n}: ${(ctx.fillMs ?? FILL_MS) / 1000} seconds`;
   switch (s.phase) {
     case 'intro':
@@ -122,8 +130,7 @@ function nextLabel(s, ctx) {
     case 'answer': {
       const count = itemCount(s, ctx);
       if (s.item + 1 < count) return `Question ${s.item + 2} of ${count}`;
-      if (s.round + 1 < s.rounds.length) return nextRound;
-      return winners(s).length > 1 ? 'Tie-breaker' : 'Final';
+      return nextRound();
     }
     case 'draw':
       if (s.r3.entries.some((e) => UNFINISHED.includes(e.status))) return null;
@@ -131,7 +138,7 @@ function nextLabel(s, ctx) {
     case 'rated':
       return s.item + 1 < s.r3.order.length ? 'Next picture' : afterCycle();
     case 'break':
-      return nextRound;
+      return nextRound();
     case 'check': {
       const left = s.feud.groups.filter((g) => !g.sorted).length;
       return `Show answers${left ? ` (${left} unsorted)` : ''}`;
@@ -139,7 +146,7 @@ function nextLabel(s, ctx) {
     case 'board':
       return s.feud.board + 1 < heat(s, ctx).length ? `Question ${s.feud.board + 2} of ${heat(s, ctx).length}` : 'Places';
     case 'places':
-      return s.item + 1 < itemsIn(s, ctx) ? startHeat(s.item + 2) : nextRound;
+      return s.item + 1 < itemsIn(s, ctx) ? startHeat(s.item + 2) : nextRound();
     case 'tieAnswer':
       return 'Final';
     default:
@@ -183,6 +190,7 @@ function me(s, player, ctx) {
 
 export function viewFor(s, who, ctx) {
   const isHost = who.role === 'host';
+  const judged = undoable(s);
   const { task = null, answer = null, hint = null } = currentTask(s, ctx);
   const hintShown = hint !== null && s.q.hintShown;
   const deadline = { write: s.r3, fill: s.feud }[s.phase]?.deadline ?? null;
@@ -220,7 +228,8 @@ export function viewFor(s, who, ctx) {
     return {
       ...view,
       hintShown,
-      setup: s.phase === 'lobby' ? { ...cycleChoice(s, ctx), ignoredSongs: ctx.ignoredSongs ?? [] } : null,
+      undo: judged && { type: judged.type, playerId: judged.playerId },
+      setup: s.phase === 'lobby' ? { ...cycleChoice(s, ctx), plan: roundPlan(s, ctx), ignoredSongs: ctx.ignoredSongs ?? [] } : null,
       entries: inCycle(s.phase)
         ? s.r3.entries.map((e) => ({
           playerId: e.playerId, character: characterName(e, ctx), text: e.text,

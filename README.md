@@ -2,7 +2,7 @@
 
 A quiz for 1 to 12 players. The program runs on your laptop. The TV shows the tasks, the players' phones are the buzzers, and you run the game from a private host page. Players see Russian; your page is in English.
 
-Only Round 3 (AI pictures) needs the internet.
+Only Describe It to the AI (AI pictures) needs the internet.
 
 ## Set up (once)
 
@@ -19,7 +19,7 @@ Only Round 3 (AI pictures) needs the internet.
    GEMINI_API_KEY=your-key-here
    ```
 
-   The key needs billing turned on. One picture costs about $0.03 (Google's price page, read on 2026-12-24). A full game makes one picture per player in each Round 3 cycle: 3 to 16 pictures with the suggested number of cycles, about $0.09 to $0.48, and at most 36 (12 players, 3 cycles: about $1.08). The host page shows the number and the cost before you start. **Try again** asks for one more. With 9 to 12 players, all their pictures are asked for at once; your key's rate limit may refuse some, then use **Try again**.
+   The key needs billing turned on. One picture costs about $0.03 (Google's price page, read on 2026-12-24). A full game makes one picture per player in each Describe It to the AI cycle: 3 to 16 pictures with the suggested number of cycles, about $0.09 to $0.48, and at most 36 (12 players, 3 cycles: about $1.08). The host page shows the number and the cost before you start. **Try again** asks for one more. With 9 to 12 players, all their pictures are asked for at once; your key's rate limit may refuse some, then use **Try again**.
 
 4. Check the key with one picture:
 
@@ -29,7 +29,7 @@ Only Round 3 (AI pictures) needs the internet.
 
    It saves `data/try.jpg`. Open it with `open data/try.jpg`. If you see an error instead, fix the key or billing before the party.
 
-## Songs for Round 4
+## Songs for Guess the Song
 
 Put the songs in a folder named `songs` in the project folder. About 8 make a good round; every song in the folder is played, in random order.
 
@@ -74,13 +74,13 @@ First, on every phone, yours included, set Auto-Lock (screen timeout) to **Never
 
 1. Each player opens the game on their phone and types a name (up to 12 characters).
    If there are songs, the TV shows «Включить звук». Click it once: you hear two notes. The browser asks for this click again after the page is reloaded.
-2. On the host page, choose the number of **Round 3 cycles** (how many times each player describes a character). It cannot change after Start. The page suggests 3 for 1–4 players, 2 for 5–8 and 1 for 9–12, and follows the number of players until you tap a button; your choice then stays, also after New game. A number that needs more characters than the list has is disabled. Then tap **Start**. You can start as soon as one player has joined; up to 12 can play, and nobody new can join after Start.
-   The TV shows what Round 1 is about; every round starts with such a screen. Your page shows the same rules. When everyone is ready, tap **First question** (in Round 3, **Start writing**: the 20 seconds begin at once).
-3. **A question:** it appears on the TV. The first player to tap the buzzer answers aloud. You tap **Correct, +1** or **Wrong**. After "Wrong" the others can buzz. If nobody knows, tap **Show answer**.
+2. On the host page, arrange the **Rounds**: **↑** and **↓** change the order, **On/Off** leaves a round out. At least one must stay on. **Break** is a line in the same list: put it between any two rounds or turn it off. It is skipped if no round comes before or after it. Your choice stays after New game and cannot change after Start. Then choose the number of **Describe It to the AI: cycles** (how many times each player describes a character). It cannot change after Start. The page suggests 3 for 1–4 players, 2 for 5–8 and 1 for 9–12, and follows the number of players until you tap a button; your choice then stays, also after New game. A number that needs more characters than the list has is disabled. Then tap **Start**. You can start as soon as one player has joined; up to 12 can play, and nobody new can join after Start.
+   The TV shows what Round 1 is about; every round starts with such a screen. Your page shows the same rules. When everyone is ready, tap **First question** (in Describe It to the AI, **Start writing**: the 20 seconds begin at once).
+3. **A question:** it appears on the TV. The first player to tap the buzzer answers aloud. You tap **Correct, +1** or **Wrong**. After "Wrong" the others can buzz. Tapped the wrong button? **Undo** takes back the last judgement until you move on. If nobody knows, tap **Show answer**.
 4. **Show hint** is there in Emoji Cipher, Characters as Humans and Funny Descriptions. The host page counts the seconds, so you can wait 20–30 seconds before using it.
 5. The button at the bottom right moves the game on. Its label says what comes next.
 
-The rounds:
+The rounds, in the usual order:
 
 1. **Emoji Cipher:** guess the film.
 2. **Characters as Humans:** guess the character in the picture.
@@ -91,16 +91,17 @@ The rounds:
    - Players guess each picture with the buzzer. The one who described it cannot buzz. A right guess gives 1 point.
    - The others then rate the likeness from 1 to 5, and the author gets the average. If someone does not rate, tap **Close rating**.
    - With one player there is nobody to guess or rate: each picture opens with the character and the description, and the player gets 3 points. Just tap the Next button.
-4. A break, then **Guess the Song:**
+   - The break usually follows this round; you can move it in the lobby.
+4. **Guess the Song:**
    - Tap **Play 0.5 s**. **Longer** plays 1, 2, 4, 8, then 15 seconds, always from the same place. **Replay** repeats the last length. Nobody can buzz before the first clip.
    - A buzz stops the music. After **Wrong** it stays silent until you tap a play button.
    - A right answer gives 1 point at any length. Then the TV shows the title and plays up to 30 seconds more.
 5. **Funny Descriptions:** guess the film.
 6. **«100 к 1»,** three times:
-   - Everyone answers the same five questions on their phone in 60 seconds. The more popular an answer is on the list, the more it is worth.
+   - Everyone answers the same five questions on their phone in 30 seconds. The more popular an answer is on the list, the more it is worth.
    - The game ignores capitals, е/ё and small typos. Your page shows what it could not match, and what it matched only through a typo. Tap what each answer means, or **0**. Anything you leave counts as 0.
-   - **Show answers** opens one question at a time on the TV, then the places. The first five places get 5, 4, 3, 2 and 1 points. Equal totals share a place.
-7. **Truth or AI:** the player says the number of the invented statement.
+   - **Show answers** opens one question at a time on the TV, then the places. The answers of a question open by themselves, the best one last. The first five places get 5, 4, 3, 2 and 1 points. Equal totals share a place.
+7. **Truth or AI:** the player says the number of the invented statement. A right answer gives 2 points, a wrong one takes 1 away. A score never drops below 0.
 
 If players tie for first place, a tie-breaker starts. Only the tied players can buzz, and it adds no points.
 
@@ -157,6 +158,6 @@ Use other people than your players if you can, or skip through quickly: whoever 
 - [ ] At least two real phones joined with the QR code
 - [ ] The host page is open on your phone and cannot be seen by players
 - [ ] A phone that was locked for a minute shows the current question after waking
-- [ ] One Round 3 played all the way: writing, real pictures, guessing, rating
+- [ ] One Describe It to the AI played all the way: writing, real pictures, guessing, rating
 - [ ] Program stopped and started again in the middle; the game continued
 - [ ] Afterwards: **New game**, then **Free seat** for each test player

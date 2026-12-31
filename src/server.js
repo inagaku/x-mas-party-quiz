@@ -23,7 +23,7 @@ const EXTENSIONS = { 'image/jpeg': '.jpg', 'image/png': '.png' };
 const ALLOWED = {
   phone: ['join', 'claim', 'buzz', 'describe', 'fill', 'rate'],
   host: [
-    'showLobby', 'start', 'setCycles', 'correct', 'wrong', 'hint', 'play', 'reveal', 'next', 'closeRating',
+    'showLobby', 'start', 'setCycles', 'toggleRound', 'moveRound', 'correct', 'wrong', 'undo', 'hint', 'play', 'reveal', 'next', 'closeRating',
     'retryPicture', 'skipPicture', 'rewriteSame', 'rewriteNew', 'sortAnswer', 'adjust', 'freeSeat', 'newGame',
   ],
 };
@@ -257,7 +257,7 @@ export async function createServer({
         action = { type: body.type, name: body.name, playerId: body.playerId, token };
         headers = { 'Set-Cookie': setCookie('phone', token) };
       } else {
-        if (!player) return refuse(res, 403, 'Сначала войдите в игру');
+        if (!player) return refuse(res, 403, 'Сначала войди в игру');
         action = { ...body, playerId: player.id };
       }
     }

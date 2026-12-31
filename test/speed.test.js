@@ -44,6 +44,31 @@ test('first buzz wins', () => {
   refuses(s, buzz(s, 'Миша'));
 });
 
+test('undo goes back to the moment before the last judgement', () => {
+  const open = game();
+  refuses(open, { type: 'undo' });
+  const asked = play(open, buzz(open, 'Аня'));
+  const wrong = play(asked, judge('wrong', asked, 'Аня'), { type: 'hint' }, buzz(asked, 'Миша'));
+  const back = play(wrong, { type: 'undo' });
+  assert.deepEqual([back.q.buzzedBy, back.q.out, back.q.hintShown], [id(back, 'Аня'), [], true]);
+  refuses(back, { type: 'undo' });
+
+  const right = play(asked, judge('correct', asked, 'Аня'));
+  const again = play(right, { type: 'undo' });
+  assert.deepEqual([again.phase, again.q.buzzedBy, again.q.solvedBy, player(again, 'Аня').score], ['question', id(again, 'Аня'), null, 0]);
+  assert.ok(again.step > right.step, 'a late tap from the answer screen stays stale');
+  refuses(play(right, next), { type: 'undo' });
+  refuses(play(asked, judge('wrong', asked, 'Аня'), reveal), { type: 'undo' });
+});
+
+test('undo works in the tie-breaker and keeps the points', () => {
+  const open = { ...game(), phase: 'tie' };
+  const s = play(open, buzz(open, 'Аня'));
+  const won = play(s, judge('correct', s, 'Аня'));
+  const back = play(won, { type: 'undo' });
+  assert.deepEqual([won.tieWinner, back.tieWinner, back.phase, player(back, 'Аня').score], [id(s, 'Аня'), null, 'tie', 0]);
+});
+
 test('correct', () => {
   let s = game();
   s = play(s, buzz(s, 'Аня'), judge('correct', s, 'Аня'));
@@ -61,6 +86,22 @@ test('wrong puts the player out and frees the buzzers', () => {
   assert.equal(s.step, step);
   refuses(s, buzz(s, 'Аня'));
   assert.equal(play(s, buzz(s, 'Миша')).q.buzzedBy, id(s, 'Миша'));
+});
+
+test('Truth or AI: right gives 2, wrong takes 1 but never below zero, and undo restores both', () => {
+  for (const [before, after] of [[5, 4], [0, 0]]) {
+    const s = inRound(4);
+    player(s, 'Аня').score = before;
+    const asked = play(s, buzz(s, 'Аня'));
+    const right = play(asked, judge('correct', asked, 'Аня'));
+    const wrong = play(asked, judge('wrong', asked, 'Аня'));
+    assert.deepEqual([right, wrong].map((g) => player(g, 'Аня').score), [before + 2, after]);
+    for (const g of [right, wrong]) assert.equal(player(play(g, { type: 'undo' }), 'Аня').score, before);
+  }
+  const tie = { ...inRound(4), phase: 'tie' };
+  player(tie, 'Аня').score = 5;
+  const asked = play(tie, buzz(tie, 'Аня'));
+  for (const type of ['correct', 'wrong']) assert.equal(player(play(asked, judge(type, asked, 'Аня')), 'Аня').score, 5);
 });
 
 test('reveal shows the answer and scores nothing', () => {

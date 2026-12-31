@@ -91,7 +91,7 @@ test('the round comes before the last one, and is left out without questions', (
 
 test('drafts are kept, cut to 40 characters, and closed by Готово', () => {
   let s = inFeud('Аня', 'Миша');
-  assert.deepEqual([s.phase, s.feud.deadline], ['fill', c.now + 60000]);
+  assert.deepEqual([s.phase, s.feud.deadline], ['fill', c.now + 30000]);
   s = run(s, fill(s, 0, ['я'.repeat(50), 'б', '', '', ''], false));
   assert.equal(s.feud.entries[0].texts[0], 'я'.repeat(40));
   for (const texts of [undefined, 'х', ['а'], [...blank, ''], ['', '', '', '', 5]]) refuses(s, fill(s, 0, texts));
@@ -164,8 +164,8 @@ test('labels of the Next button', () => {
   s = run(s, fill(s, 0, blank));
   for (let i = 0; i < 7; i += 1) { labels.push(view(s, 'host').next); s = run(s, next); }
   assert.deepEqual(labels, [
-    'Start heat 1: 60 seconds', 'Show answers', 'Question 2 of 5', 'Question 3 of 5', 'Question 4 of 5', 'Question 5 of 5',
-    'Places', 'Start heat 2: 60 seconds',
+    'Start heat 1: 30 seconds', 'Show answers', 'Question 2 of 5', 'Question 3 of 5', 'Question 4 of 5', 'Question 5 of 5',
+    'Places', 'Start heat 2: 30 seconds',
   ]);
 });
 
@@ -175,7 +175,7 @@ test('what each page gets', () => {
   s = run(s, fill(s, 0, ['моё', '', '', '', ''], false), fill(s, 1, listed(s, 0)));
   const later = { ...c, now: c.now + 20000 };
   const mine = view(s, 'phone', a, later);
-  assert.deepEqual([mine.msLeft, mine.itemCount, mine.finished], [40000, 3, [b]]);
+  assert.deepEqual([mine.msLeft, mine.itemCount, mine.finished], [10000, 3, [b]]);
   assert.deepEqual([mine.me.questions, mine.me.texts, mine.me.submitted], [heats[0].map((q) => q.question), ['моё', '', '', '', ''], false]);
   assert.equal(view(s, 'phone', b).me.submitted, true);
   s = run(s, { type: 'timeUp' });

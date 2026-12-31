@@ -20,7 +20,7 @@ const SPEED = {
   humans: 'AAAABBBCCCDD', //      4 3 3 2
   songs: 'AB', //                 1 1 0 0
   descriptions: 'ABCDABCDAB--', // 3 3 2 2
-  truth: 'ABCDCD', //             1 1 2 2
+  truth: 'ABCDCD', //             1 1 2 2, worth 2 points each
 };
 const SONGS = ['Секретная песня раз', 'Секретная песня два'];
 // 100 к 1: which listed answer each player types to every question. A and B share first place.
@@ -41,8 +41,8 @@ const PICTURES = {
     { guess: '-', ratings: { A: 2, B: 2, C: 2 } }], //    2
 };
 // Describing: A 4+3+4, B 5+3+4, C 2+4+3, D 3+1+2. Guessing: A 3, B 3, C 1, D 2. Round 3: 14 15 10 8.
-// The speed rounds give 11 10 9 8 and 100 к 1 gives 15 15 9 6: A and B tie on 40. B wins the tie-breaker, which adds nothing.
-const FINAL = { A: 40, B: 40, C: 28, D: 22 };
+// The speed rounds give 12 11 11 10 and 100 к 1 gives 15 15 9 6: A and B tie on 41. B wins the tie-breaker, which adds nothing.
+const FINAL = { A: 41, B: 41, C: 30, D: 24 };
 
 async function songFolder(dataDir) {
   for (const title of SONGS) await writeFile(path.join(dataDir, `${title}.mp3`), 'fake-mp3');

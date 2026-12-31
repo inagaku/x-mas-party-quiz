@@ -114,7 +114,7 @@ TV sizes are in `cqw` of the scene, phone sizes in `cqw` of the column. Phone te
 
 ## Layout
 
-**TV.** Title and counter top left; announcements (who answers, who got it, how many are done) top right; the task from 12cqw down; the snowmen in one row along the bottom. This is the same for 1 and for 12 players. Round 2 puts a large photo on the left with everything else beside it. The task may cover the town, but must end above the snowmen's faces.
+**TV.** Title and counter top left; announcements (who answers, who got it, how many are done) top right; the task from 12cqw down; the snowmen in one row along the bottom, highest score on the left. This is the same for 1 and for 12 players. Round 2 and guessing put a large photo on the left with everything else beside it. The task may cover the town, but must end above the snowmen's faces.
 
 **Phone.** One column up to 430px: my snowman and score, one main thing, one line of instruction standing on the snow. While a player writes or rates, the scene fades back.
 
@@ -134,16 +134,18 @@ Corners of cards, tags and buttons are square. The buzzer, the moon and the snow
 
 - **Snowman.** Radius 7 to 12 units: fast growth at first, then slower, never past 12. *Answering:* arms up, hopping, white frame on the sign. *Got it:* jumps. *Out:* asleep, dimmed, name crossed out. *Waiting:* grey sign with an ellipsis; done is a tick. On the phone it hops when tapped.
 - **Card.** Snow-coloured paper with Scarf Red showing at the right and bottom edges.
-- **Tag.** A short bold sign: white for who answers, green for correct, gold for hints and points, timber for progress. Not a button.
+- **Tag.** A short bold sign: green for correct, gold for hints and points, timber for progress. Not a button.
+- **Who answers.** A gold sign at the top right (beside the picture in Round 2 and when guessing) with the name in the largest type that fits.
 - **Answer sign.** Gold with a red four-point star on each side. Appears only when an answer is revealed.
 - **Photo.** A slightly tilted postage stamp.
 - **Buzzer.** A thick round button with a dotted ring. Green with a white rim when live, gold when it is your turn, slate with the reason written on it otherwise. It sinks when pressed.
-- **Podium.** The first three on timber steps, everyone else in the usual row. Four or more winners all stand on it.
-- **Host buttons.** White with a flat indigo frame; green is Correct, red is Wrong or New game, indigo moves on.
+- **Podium.** Places one to three on timber steps, however many players share them; everyone else in a smaller row in front.
+- **Answers of «100 к 1».** Slate covers with a number; they open one by one, the best last.
+- **Host buttons.** White with a flat indigo frame; green is Correct, red is Wrong or New game, indigo moves on. The line above the buttons names who buzzed or was judged, with Undo.
 
 ## Motion
 
-Paper slides and swings: smooth, short, never bouncy. The canvas runs at about 30 frames a second.
+Paper slides and swings: smooth, short, never bouncy. The canvas runs at about 60 frames a second.
 
 People mostly stand and talk, face to face; one group walks at a time. Fireworks go up every 10 to 20 seconds, to the right of the title. Rare: a rabbit, fox, raccoon or hog on skis or a snowboard (45 to 90 seconds), the Berlin bear, a yellow tram or a gust of wind (40 to 80), a small comet (35 to 70). Never the same animal, or the same town guest, twice in a row. A right answer sets off fireworks; in the final they do not stop. Tapping the scene makes fireworks in the sky, a puff on the snow, or a hop from an animal or the bear. The phone is quieter: snow, garland, two friends talking, a comet.
 
@@ -157,6 +159,7 @@ With reduced motion the scene is a still picture and all CSS loops stop.
 - **Do** keep the sky behind titles clear of the rocket, fireworks and large stars.
 - **Do** write every state in words as well as showing it.
 - **Do** put small text over the town on a card, tag or Ink plate.
+- **Do** give text that stands right on the scene to `keepClear`: snow and fireworks stay off it.
 - **Don't** let the scene know anything about answers or scores.
 - **Don't** use rounded corners, gradients, blur or glow on controls.
 - **Don't** add scenery to the host page.

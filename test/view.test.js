@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, dispatch, winners } from '../src/game.js';
+import { createGame, dispatch, roundPlan, winners } from '../src/game.js';
 import { viewFor } from '../src/view.js';
 import { ctx, play } from './helpers.js';
 
@@ -271,7 +271,7 @@ test('eligible players are listed in the tie phases only', () => {
 
 test('only the host gets the cycle setup; the number of cycles is public', () => {
   const lobbyState = states[0];
-  assert.deepEqual(host(lobbyState).setup, { chosen: null, suggested: 3, max: 3, value: 3, characters: 14, ignoredSongs: [] });
+  assert.deepEqual(host(lobbyState).setup, { chosen: null, suggested: 3, max: 3, value: 3, characters: 14, plan: roundPlan(lobbyState, ctx), ignoredSongs: [] });
   assert.equal(screen(lobbyState).setup, undefined);
   assert.equal(phone(lobbyState, lobbyState.players[0].id).setup, undefined);
   assert.equal(screen(at('intro')).cycles, 3);

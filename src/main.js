@@ -33,7 +33,7 @@ function lanAddress() {
 
 const address = process.env.HOST_IP || lanAddress();
 if (!address) console.warn('No network address found: phones cannot connect. Join Wi-Fi or set HOST_IP.');
-if (!process.env.GEMINI_API_KEY) console.warn('GEMINI_API_KEY is missing: Round 3 pictures will not work.');
+if (!process.env.GEMINI_API_KEY) console.warn('GEMINI_API_KEY is missing: AI pictures will not work.');
 
 mkdirSync(dataDir, { recursive: true });
 const key = hostKey();

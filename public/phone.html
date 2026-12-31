@@ -43,6 +43,7 @@ connect('phone', (view) => {
   const html = phoneHtml(view);
   const fresh = page.painted !== html;
   paint(page, html);
+  if (fresh) scene.keepClear(page.querySelectorAll('.ph-name,.ph-score,.ph-title,.ph-big,.ph-answer p,.ph-question,.ft'));
   if (fresh) {
     msg.textContent = '';
     page.after(msg); // the old page may have held it
@@ -119,7 +120,7 @@ page.addEventListener('click', (event) => {
     send(button, () => act({ type: 'rate', step: Number(rate), value }));
   } else if ('done' in button.dataset) {
     // A form may have blanks; a description may not.
-    if (page.querySelector('textarea')?.value.trim() === '') { complain('Напишите описание', button); return; }
+    if (page.querySelector('textarea')?.value.trim() === '') { complain('Напиши описание', button); return; }
     clearTimeout(draftTimer);
     send(button, () => describe(true));
   }

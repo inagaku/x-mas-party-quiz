@@ -27,6 +27,7 @@ connect('screen', (data, first) => {
   shown = key;
   view.classList.toggle('fresh', fresh);
   paint(view, screenHtml(data));
+  scene.keepClear(view.querySelectorAll('h3,.sub,.olivier,.farewell'));
   if (fresh && data.solvedBy) scene.cheer();
   sound.see(data, first);
   scene.setParty(data.phase === 'final');

@@ -9,28 +9,29 @@ const fail = (message) => {
   throw new GameError(message);
 };
 
-// The order of the evening. Most names are also the round's list in the tasks.
+// The usual order of the evening; the host can change it. Most names are also the round's list in the tasks.
 export const ROUNDS = ['emoji', 'humans', 'describe', 'songs', 'descriptions', 'feud', 'truth'];
+const PLAN = ROUNDS.toSpliced(3, 0, 'break'); // what the host arranges: the break usually follows the pictures
 const HINT_ROUNDS = ['emoji', 'humans', 'descriptions'];
 export const CYCLES = 3; // the most; also what a save without its own number was dealt for
 export const MAX_PLAYERS = 12;
 export const WRITE_MS = 20000;
 export const CLIPS = [500, 1000, 2000, 4000, 8000, 15000];
 export const ANSWER_MS = 30000; // how much of a song plays once it is solved
-export const FILL_MS = 60000;
+export const FILL_MS = 30000;
 const ANSWER_LIMIT = 40;
 const TEXT_LIMIT = 500;
 const FALLBACK_POINTS = 3; // skipped picture, or nobody rated
 // An entry in one of these states still holds the pictures back.
 export const UNFINISHED = ['pending', 'failed', 'rewriting'];
 const STEPPED = [
-  'buzz', 'correct', 'wrong', 'hint', 'play', 'reveal', 'next',
+  'buzz', 'correct', 'wrong', 'undo', 'hint', 'play', 'reveal', 'next',
   'describe', 'fill', 'sortAnswer', 'rate', 'closeRating', 'timeUp', 'rewriteTimeUp', 'pictureReady', 'pictureFailed',
 ];
 
 // The host page is English; these refusals can reach both the host and players.
 const HOST_ACTIONS = [
-  'showLobby', 'start', 'setCycles', 'correct', 'wrong', 'hint', 'play', 'reveal', 'next', 'closeRating',
+  'showLobby', 'start', 'setCycles', 'toggleRound', 'moveRound', 'correct', 'wrong', 'undo', 'hint', 'play', 'reveal', 'next', 'closeRating',
   'retryPicture', 'skipPicture', 'rewriteSame', 'rewriteNew', 'sortAnswer', 'adjust', 'freeSeat', 'newGame',
 ];
 const FOR_HOST = {
@@ -49,6 +50,7 @@ export function createGame(ctx) {
   return {
     phase: 'lobby', step: 0, round: 0, item: 0,
     rounds: [], // names from ROUNDS, fixed at Start
+    breakAt: null, // how many rounds come before the break, fixed at Start
     ambient: true, // the TV shows only the market until the host opens the lobby
     players: [],
     q: freshQuestion(0, []),
@@ -56,6 +58,7 @@ export function createGame(ctx) {
     songs: null,
     feud: null,
     cycles: null, // the host's choice; null follows the suggestion
+    plan: null, // the host's order of { kind, on }; null is everything in the usual order
     pics: Object.fromEntries(ctx.tasks.humans.map(({ file }) => [randomId(ctx), file])),
     tieWinner: null,
   };
@@ -81,6 +84,25 @@ export function dispatch(state, action, ctx) {
   }
 }
 
+function planOf({ plan }) {
+  if (!plan) return PLAN.map((kind) => ({ kind, on: true }));
+  if (plan.some((r) => r.kind === 'break')) return plan;
+  // A save from before the break could be moved.
+  return plan.flatMap((r) => (r.kind === 'describe' ? [r, { kind: 'break', on: true }] : [r]));
+}
+
+// The rounds and the break as the host arranged them, and whether each has anything to play.
+export const roundPlan = (s, ctx) => planOf(s).map(({ kind, on }) => ({
+  kind, on, available: (kind !== 'songs' && kind !== 'feud') || Boolean((kind === 'songs' ? ctx.songs : ctx.tasks.feud)?.length),
+}));
+
+const played = (s, ctx) => roundPlan(s, ctx).filter((r) => r.on && r.available).map((r) => r.kind);
+export const plannedRounds = (s, ctx) => played(s, ctx).filter((kind) => kind !== 'break');
+
+// The break comes only between two rounds. A save without breakAt had it after the pictures.
+export const breakNext = (s) => s.phase !== 'break' && s.round + 1 < s.rounds.length
+  && s.round + 1 === (s.breakAt ?? s.rounds.indexOf('describe') + 1);
+
 // Round 3 length for the players in the lobby: never more than the character list can fill.
 export function cycleChoice({ players, cycles }, ctx) {
   const count = players.length;
@@ -97,6 +119,9 @@ export function freeCharacters({ r3 }, ctx) {
   return [...ctx.tasks.characters.keys()].filter((i) => !taken.has(i));
 }
 
+// The last judgement, until the game moves on from the step it led to.
+export const undoable = (s) => (s.judged?.step === s.step ? s.judged : null);
+
 export function winners({ players, tieWinner }) {
   const best = Math.max(...players.map((p) => p.score));
   const top = players.filter((p) => p.score === best).map((p) => p.id);
@@ -110,8 +135,8 @@ function expectPhase(s, ...phases) {
 const findPlayer = (s, playerId) => s.players.find((p) => p.id === playerId) ?? fail('Игрок не найден');
 
 function checkToken(s, token) {
-  if (typeof token !== 'string' || !token) fail('Не удалось войти, обновите страницу');
-  if (s.players.some((p) => p.token === token)) fail('Вы уже в игре');
+  if (typeof token !== 'string' || !token) fail('Не удалось войти, обнови страницу');
+  if (s.players.some((p) => p.token === token)) fail('Ты уже в игре');
 }
 
 function enter(s, phase) {
@@ -206,7 +231,7 @@ function endCycle(s, ctx) {
     s.r3.cycle += 1;
     startWriting(s, ctx);
   } else {
-    enter(s, 'break');
+    nextRound(s, ctx);
   }
 }
 
@@ -254,6 +279,7 @@ function drawn(s, playerId, status) {
 
 function nextRound(s, ctx) {
   if (s.round === s.rounds.length - 1) return endGame(s, ctx);
+  if (breakNext(s)) return enter(s, 'break');
   s.round += 1;
   s.item = 0;
   return enter(s, 'intro');
@@ -264,6 +290,13 @@ function endGame(s, ctx) {
   s.item = 0;
   if (top.length > 1) openQuestion(s, ctx, top, 'tie');
   else enter(s, 'final');
+}
+
+// A score never drops below zero. Returns the change really made, so that undo can take back exactly that.
+function addPoints(player, delta) {
+  const before = player.score;
+  player.score = Math.max(0, before + delta);
+  return player.score - before;
 }
 
 // The host may only judge the player who is answering right now.
@@ -277,7 +310,7 @@ const ACTIONS = {
   join(s, { name, token }, ctx) {
     expectPhase(s, 'lobby');
     const clean = typeof name === 'string' ? name.trim() : '';
-    if (!clean) fail('Введите имя');
+    if (!clean) fail('Введи имя');
     if ([...clean].length > 12) fail('Имя слишком длинное: не больше 12 символов');
     if (s.players.some((p) => p.name.toLowerCase() === clean.toLowerCase())) fail('Это имя уже занято');
     if (s.players.length >= MAX_PLAYERS) fail(`Все ${MAX_PLAYERS} мест заняты`);
@@ -311,22 +344,42 @@ const ACTIONS = {
     s.cycles = value;
   },
 
+  toggleRound(s, { kind }, ctx) {
+    expectPhase(s, 'lobby');
+    if (!PLAN.includes(kind)) fail('There is no such round');
+    s.plan = planOf(s).map((r) => (r.kind === kind ? { kind, on: !r.on } : r));
+    if (!plannedRounds(s, ctx).length) fail('Keep at least one round');
+  },
+
+  // Swaps with the neighbour above (-1) or below (1), whether that one is on or off.
+  moveRound(s, { kind, delta }) {
+    expectPhase(s, 'lobby');
+    const plan = planOf(s);
+    const from = plan.findIndex((r) => r.kind === kind);
+    if (from < 0) fail('There is no such round');
+    if ((delta !== 1 && delta !== -1) || !plan[from + delta]) fail('The round cannot move there');
+    [plan[from], plan[from + delta]] = [plan[from + delta], plan[from]];
+    s.plan = plan;
+  },
+
   start(s, _action, ctx) {
     expectPhase(s, 'lobby');
     if (!s.players.length) fail('Nobody has joined yet');
+    s.rounds = plannedRounds(s, ctx);
+    if (!s.rounds.length) fail('Turn on at least one round');
+    s.breakAt = played(s, ctx).indexOf('break');
     const cycles = cycleChoice(s, ctx).value;
     const deck = shuffle(ctx.tasks.characters.keys(), ctx).slice(0, s.players.length * cycles);
     s.r3 = { deck, cycles, cycle: 0, deadline: 0, order: [], current: null, entries: [] };
     const songs = ctx.songs ?? [];
     const files = Object.fromEntries(songs.map((file) => [randomId(ctx), file]));
     s.songs = songs.length ? { order: shuffle(Object.keys(files), ctx), files, level: null, plays: 0 } : null;
-    s.rounds = ROUNDS.filter((name) => (name !== 'songs' || s.songs) && (name !== 'feud' || ctx.tasks.feud?.length));
     enter(s, 'intro');
   },
 
   buzz(s, { playerId }) {
     expectPhase(s, ...BUZZING);
-    if (!s.q.eligible.includes(playerId) || s.q.out.includes(playerId)) fail('Сейчас вы не отвечаете');
+    if (!s.q.eligible.includes(playerId) || s.q.out.includes(playerId)) fail('Сейчас ты не отвечаешь');
     if (waitsForClip(s)) fail('Песня ещё не звучала');
     if (s.q.buzzedBy) fail('Кто-то уже отвечает');
     s.q.buzzedBy = playerId;
@@ -334,15 +387,32 @@ const ACTIONS = {
 
   correct(s, { playerId }) {
     const player = answering(s, playerId);
+    const before = { type: 'correct', playerId, phase: s.phase, q: structuredClone(s.q) };
+    let change = 0;
     if (s.phase === 'tie') s.tieWinner = playerId; // decides first place, adds no point
-    else player.score += 1;
+    else change = addPoints(player, roundName(s) === 'truth' ? 2 : 1);
     endQuestion(s, playerId);
+    s.judged = { ...before, change, step: s.step };
   },
 
   wrong(s, { playerId }) {
-    answering(s, playerId);
+    const player = answering(s, playerId);
+    const change = s.phase === 'question' && roundName(s) === 'truth' ? addPoints(player, -1) : 0;
+    s.judged = { type: 'wrong', playerId, phase: s.phase, q: structuredClone(s.q), change, step: s.step };
     s.q.out.push(playerId);
     s.q.buzzedBy = null;
+  },
+
+  // Back to the moment before the last judgement: that player is answering again.
+  undo(s) {
+    const last = undoable(s) ?? fail('There is nothing to undo');
+    addPoints(findPlayer(s, last.playerId), -last.change);
+    if (last.type === 'correct') {
+      if (last.phase === 'tie') s.tieWinner = null;
+      enter(s, last.phase);
+    }
+    s.q = { ...last.q, hintShown: s.q.hintShown };
+    s.judged = null;
   },
 
   hint(s) {
@@ -372,7 +442,7 @@ const ACTIONS = {
     const entry = entryOf(s, playerId);
     const rewriting = s.phase === 'draw';
     if (rewriting ? entry.status !== 'rewriting' : entry.submitted) fail('Описание уже отправлено');
-    if (typeof text !== 'string') fail('Напишите описание');
+    if (typeof text !== 'string') fail('Напиши описание');
     const draft = [...text].slice(0, TEXT_LIMIT).join('');
     if (rewriting) {
       entry.rewrite.text = draft;
@@ -449,7 +519,7 @@ const ACTIONS = {
     findPlayer(s, playerId);
     const entry = entryOf(s, s.r3.current);
     if (playerId === entry.playerId) fail('Свою картинку оценивать нельзя');
-    if (Object.hasOwn(entry.ratings, playerId)) fail('Вы уже поставили оценку');
+    if (Object.hasOwn(entry.ratings, playerId)) fail('Твоя оценка уже принята');
     if (!Number.isInteger(value) || value < 1 || value > 5) fail('Оценка должна быть от 1 до 5');
     entry.ratings[playerId] = value;
     if (s.players.every((p) => p.id === entry.playerId || Object.hasOwn(entry.ratings, p.id))) endRating(s);
@@ -498,7 +568,7 @@ const ACTIONS = {
   adjust(s, { playerId, delta }) {
     const player = findPlayer(s, playerId);
     if (delta !== 1 && delta !== -1) fail('Points change one at a time');
-    player.score = Math.max(0, player.score + delta);
+    addPoints(player, delta);
   },
 
   // step keeps rising, so taps from the previous game stay stale.
